@@ -39,13 +39,22 @@ bin/console doctrine:schema:update --force
 bin/console doctrine:migrations:diff && bin/console doctrine:migrations:migrate
 ```
 
-Route für das Backend einbinden (`config/routes_admin.yaml` in Sulu 2.6,
-`config/routes/sulu_admin.yaml` in Sulu 3):
+Route für das Backend einbinden. Sie gehört in den Admin-Kontext, in beiden
+Sulu-Fassungen nach `config/routes/sulu_admin.yaml` (ältere Projekte führen die
+Datei als `config/routes_admin.yaml`):
 
 ```yaml
 sulu_recaptcha:
     resource: '@SuluRecaptchaBundle/Resources/config/routing_admin.yaml'
+    prefix: /admin/api
 ```
+
+Zuletzt die neue Berechtigung vergeben: Das Bundle bringt je Webspace einen
+Security Context `sulu.webspaces.<key>.recaptcha` mit. Bestehende Rollen kennen
+ihn nicht, und ohne ihn bleibt der Reiter unsichtbar. In **Einstellungen →
+Rollen** die Rolle öffnen, unter „Webspaces" bei reCAPTCHA die Haken setzen und
+speichern. Das gilt für jedes Bundle, das einen Kontext ergänzt, nicht nur für
+dieses.
 
 Das Form-Theme registriert sich selbst, ebenso ein Log-Kanal `sulu_recaptcha`. Wer das Theme lieber selbst führt, findet es unter `@SuluRecaptcha/form/recaptcha.html.twig`.
 
@@ -264,7 +273,7 @@ Sinnvolles Vorgehen: mit `default_threshold: 0.5` starten, ein paar Wochen mitle
 
 Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challenge_failed`, `token_expired`, `token_invalid`, `action_mismatch`, `missing_token_passed`, `missing_token_challenge`, `passed_unverifiable`, `passed_without_challenge_configured`, `secret_rejected`.
 
-`secret_rejected` steht auf `error` und meint fast immer ein vertauschtes oder falsch kopiertes Secret.
+`secret_rejected` steht auf `error`, kommt aber selten vor: Google meldet ein falsches Secret in aller Regel nicht als solches. Ein vertauschtes Secret erkennt man stattdessen daran, dass ausnahmslos jede Einsendung als `token_invalid` erscheint.
 
 ## Schlüssel prüfen
 
@@ -272,13 +281,18 @@ Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challe
 bin/console sulu:recaptcha:check
 ```
 
-Prüft die Konfigurationsdateien und jeden im Backend gepflegten Webspace. Der
-Befehl schickt je Schlüsselpaar ein absichtlich ungültiges Token an Google:
-Antwortet Google mit `invalid-input-response`, stimmt das Secret und nur das
-Token war Unsinn. Kommt `invalid-input-secret`, ist das Secret falsch.
+Zeigt in einer Tabelle, was wo hinterlegt ist: die Konfigurationsdateien und
+jeden im Backend gepflegten Webspace, je mit Aktivstand, Vollständigkeit beider
+Schlüsselpaare und dem geltenden Schwellwert. Dazu prüft er, ob der
+`siteverify`-Endpunkt überhaupt antwortet. Ein halb gepflegtes Paar, also ein
+Site-Key ohne Secret, lässt den Befehl fehlschlagen.
 
-Damit fällt ein vertipptes Secret vor dem Livegang auf und nicht erst im Log der
-ausgebliebenen Kontaktanfragen.
+**Was der Befehl nicht kann: ein Secret bestätigen.** Ohne echtes Token aus dem
+Browser antwortet Google immer mit `invalid-input-response`, gleich ob das
+Secret richtig, falsch oder ausgedacht ist. Das dokumentierte
+`invalid-input-secret` bekommt man in der Praxis nicht zu sehen. Ein falsches
+Secret zeigt sich erst im Betrieb, und zwar deutlich: Jede Einsendung landet als
+`token_invalid` im Log, und alle Besucher bekommen die Checkbox.
 
 ## Testen ohne echte Schlüssel
 
