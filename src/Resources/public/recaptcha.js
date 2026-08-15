@@ -12,7 +12,11 @@
     var API_URL = 'https://www.google.com/recaptcha/api.js';
     // Google-Token leben 120 Sekunden. Vor Ablauf wird nachgeholt.
     var TOKEN_MAX_AGE = 100000;
+    // Zeitlimit fuer das Laden samt Initialisierung von reCAPTCHA.
     var API_TIMEOUT = 5000;
+    // So lange darf ein Klick auf Senden hoechstens haengen. Kuerzer als das
+    // Ladelimit: Ein Knopf, der laenger nichts tut, wirkt kaputt.
+    var SUBMIT_TIMEOUT = 3000;
     var INTERACTION_EVENTS = ['focusin', 'input', 'change', 'pointerdown'];
     var BADGE_STYLE_ID = 'sulu-recaptcha-badge-style';
 
@@ -37,9 +41,23 @@
 
         apiPromise = new Promise(function (resolve, reject) {
             var script = document.createElement('script');
+            // Das Zeitlimit umschliesst absichtlich auch grecaptcha.ready:
+            // Bei einem ungueltigen Site-Key laedt die Datei zwar, ruft den
+            // ready-Callback aber nie auf. Nur das Laden zu bewachen liesse
+            // das Versprechen fuer immer offen.
             var timer = window.setTimeout(function () {
-                reject(new Error('reCAPTCHA konnte nicht rechtzeitig geladen werden.'));
+                reject(new Error('reCAPTCHA war nicht rechtzeitig bereit.'));
             }, API_TIMEOUT);
+
+            function fertig(grecaptcha) {
+                window.clearTimeout(timer);
+                resolve(grecaptcha);
+            }
+
+            function gescheitert(grund) {
+                window.clearTimeout(timer);
+                reject(new Error(grund));
+            }
 
             script.src = API_URL + '?render=' + encodeURIComponent(siteKey || 'explicit')
                 + (locale ? '&hl=' + encodeURIComponent(locale) : '');
@@ -47,21 +65,18 @@
             script.defer = true;
 
             script.onerror = function () {
-                window.clearTimeout(timer);
-                reject(new Error('reCAPTCHA ist nicht erreichbar.'));
+                gescheitert('reCAPTCHA ist nicht erreichbar.');
             };
 
             script.onload = function () {
-                window.clearTimeout(timer);
-
                 if (!window.grecaptcha || typeof window.grecaptcha.ready !== 'function') {
-                    reject(new Error('Unerwartete reCAPTCHA-Schnittstelle.'));
+                    gescheitert('Unerwartete reCAPTCHA-Schnittstelle.');
 
                     return;
                 }
 
                 window.grecaptcha.ready(function () {
-                    resolve(window.grecaptcha);
+                    fertig(window.grecaptcha);
                 });
             };
 
@@ -77,11 +92,11 @@
         return apiPromise;
     }
 
-    function withTimeout(promise) {
+    function withTimeout(promise, ms) {
         return Promise.race([
             promise,
             new Promise(function (resolve) {
-                window.setTimeout(resolve, API_TIMEOUT);
+                window.setTimeout(resolve, ms);
             })
         ]);
     }
@@ -118,6 +133,7 @@
         var interacted = false;
         var challengeRendered = false;
         var resubmitting = false;
+        var tokenAussichtslos = false;
         var tokenTime = 0;
 
         if (container.getAttribute('data-badge') === 'hidden') {
@@ -196,8 +212,12 @@
             }).then(function (token) {
                 scoreInput.value = token;
                 tokenTime = Date.now();
+                tokenAussichtslos = false;
             })['catch'](function () {
-                // Absichtlich still: ohne Token entscheidet der Server.
+                // Absichtlich still: ohne Token entscheidet der Server. Der
+                // Merker sorgt dafuer, dass ein zweiter Absendeversuch nicht
+                // noch einmal wartet.
+                tokenAussichtslos = true;
             });
         }
 
@@ -251,6 +271,12 @@
                 return;
             }
 
+            // Ein vorheriger Versuch ist schon gescheitert. Noch einmal warten
+            // haelt nur den Besucher auf, das Ergebnis bleibt dasselbe.
+            if (tokenAussichtslos) {
+                return;
+            }
+
             if (scoreInput.value && (Date.now() - tokenTime) < TOKEN_MAX_AGE) {
                 return;
             }
@@ -260,7 +286,7 @@
             event.preventDefault();
             resubmitting = true;
 
-            withTimeout(refreshToken()).then(function () {
+            withTimeout(refreshToken(), SUBMIT_TIMEOUT).then(function () {
                 submitForm(form, submitter);
             });
         });

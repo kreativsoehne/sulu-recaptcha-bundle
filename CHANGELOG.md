@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.2 – 15.08.2026
+
+Erste Fassung, die im Browser wirklich gelaufen ist. Dabei kam heraus:
+
+- **Das Zeitlimit beim Laden griff zu kurz.** Es bewachte nur das Laden der Datei, nicht die Initialisierung. Bei einem ungültigen Site-Key lädt Googles `api.js` zwar, ruft `grecaptcha.ready` aber nie auf — das Versprechen blieb dann für immer offen, und jedes Absenden zahlte die vollen fünf Sekunden. Das Limit umschließt jetzt auch die Initialisierung.
+- Das Absenden wartet höchstens noch drei statt fünf Sekunden. Ein Knopf, der länger nichts tut, wirkt kaputt.
+- Ist ein Versuch schon gescheitert, wartet ein zweites Absenden gar nicht mehr.
+
+Gemessen mit blockiertem Google: Klick bei 783 ms, tatsächliches Absenden bei 1052 ms. Das Formular bleibt benutzbar.
+
 ## 1.1.1 – 15.08.2026
 
 - **Rechteprüfung im Backend-Endpunkt korrigiert.** Der Security Context kam aus dem Query-Parameter `webspace`, geschrieben wurde aber der Webspace aus der Adresse. Wer einen Zweig bearbeiten durfte, konnte damit die Schlüssel eines anderen ändern. Maßgeblich ist jetzt die Adresse.
