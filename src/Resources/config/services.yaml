@@ -1,0 +1,43 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration:
+        arguments:
+            $enabled: '%sulu_recaptcha.enabled%'
+            $v3SiteKey: '%sulu_recaptcha.v3_site_key%'
+            $v3Secret: '%sulu_recaptcha.v3_secret%'
+            $v2SiteKey: '%sulu_recaptcha.v2_site_key%'
+            $v2Secret: '%sulu_recaptcha.v2_secret%'
+            $defaultThreshold: '%sulu_recaptcha.default_threshold%'
+            $thresholds: '%sulu_recaptcha.thresholds%'
+            $loading: '%sulu_recaptcha.loading%'
+            $consentEvent: '%sulu_recaptcha.consent_event%'
+            $onMissingToken: '%sulu_recaptcha.on_missing_token%'
+
+    KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier:
+        arguments:
+            $verifyUrl: '%sulu_recaptcha.verify_url%'
+            $timeout: '%sulu_recaptcha.timeout%'
+            $logger: '@?monolog.logger.sulu_recaptcha'
+
+    KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifierInterface:
+        alias: KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier
+
+    KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\RecaptchaValidator:
+        arguments:
+            $logger: '@?monolog.logger.sulu_recaptcha'
+        tags: ['validator.constraint_validator']
+
+    KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType:
+        tags: ['form.type']
+
+    KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaExtension: ~
+
+    KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaRuntime:
+        arguments:
+            $packages: '@?assets.packages'
+        tags:
+            - { name: twig.runtime }
+            - { name: kernel.reset, method: reset }

@@ -1,0 +1,218 @@
+# SuluRecaptchaBundle
+
+Schützt Symfony-Formulare in Sulu-Projekten mit Google reCAPTCHA. Das Bundle läuft mit Sulu 2.6 und Sulu 3.
+
+Der Unterschied zu den üblichen Einbindungen: Ein niedriger Score wirft niemanden raus. Er führt zur v2-Checkbox. Abgelehnt wird nur, wer die verlangte Checkbox nicht oder falsch beantwortet. Ein reiner Schwellwert blockiert sonst echte Interessenten, und niemand merkt es.
+
+## Funktionsweise
+
+- **Geladen wird nur, wo ein geschütztes Formular steht**, und dort erst bei der **ersten Interaktion** damit. reCAPTCHA v3 läuft sonst auf jeder Seite dauerhaft mit.
+- **Der Grenzbereich fällt auf die v2-Checkbox zurück.** Ein Schwellwert je Formular, keine zwei: Score darüber geht durch, Score darunter bekommt die Checkbox.
+- **Geprüft wird ausschließlich serverseitig.** Dem Browser wird nichts geglaubt, beide Antworten gehen gegen ihr jeweiliges Secret an Google.
+- **Zustandslos.** Der Server merkt sich zwischen zwei Versuchen nichts. Es gibt keine Session, nichts, was ein Client manipulieren könnte.
+- **Fällt etwas aus, bleibt das Formular benutzbar.** Skript blockiert, Google nicht erreichbar, keine Einwilligung: Die Einsendung geht durch, die Ratenbegrenzung des Projekts trägt.
+- **Kein Score wird gespeichert.** Es gibt ein Betriebslog ohne Personenbezug, damit sich der Schwellwert begründet einstellen lässt, mehr nicht.
+
+## Installation
+
+```bash
+composer require kreativsoehne/sulu-recaptcha-bundle
+```
+
+Bundle registrieren (`config/bundles.php`), falls Flex das nicht übernimmt:
+
+```php
+KreativSoehne\SuluRecaptchaBundle\SuluRecaptchaBundle::class => ['all' => true],
+```
+
+Das Ladeskript in das öffentliche Verzeichnis kopieren:
+
+```bash
+bin/console assets:install
+```
+
+Das Form-Theme registriert sich selbst, ebenso ein Log-Kanal `sulu_recaptcha`. Wer das Theme lieber selbst führt, findet es unter `@SuluRecaptcha/form/recaptcha.html.twig`.
+
+## Schlüssel bei Google anlegen
+
+v3 und v2 sind bei Google **getrennte Registrierungen**. Das Bundle braucht also **zwei Schlüsselpaare**: einmal Typ „reCAPTCHA v3", einmal Typ „reCAPTCHA v2 / ,Ich bin kein Roboter'-Checkbox", beide für dieselbe Domain.
+
+Die Secrets gehören in die `.env.local` des Projekts und niemals ins Repository. Die Site-Keys stehen ohnehin im Quelltext der Seite.
+
+```dotenv
+RECAPTCHA_V3_SITE_KEY=…
+RECAPTCHA_V3_SECRET=…
+RECAPTCHA_V2_SITE_KEY=…
+RECAPTCHA_V2_SECRET=…
+```
+
+Ohne v3-Schlüsselpaar bleibt das Bundle stumm: Es rendert kein Feld, prüft nichts und lässt jede Einsendung durch. Ein Projekt, das die Schlüssel noch nicht hat, bekommt also ein funktionierendes Formular und kein kaputtes.
+
+## Konfiguration
+
+`config/packages/sulu_recaptcha.yaml`:
+
+```yaml
+sulu_recaptcha:
+    v3:
+        site_key: '%env(RECAPTCHA_V3_SITE_KEY)%'
+        secret: '%env(RECAPTCHA_V3_SECRET)%'
+    v2:
+        site_key: '%env(RECAPTCHA_V2_SITE_KEY)%'
+        secret: '%env(RECAPTCHA_V2_SECRET)%'
+
+    # Schwellwert je Formular. Der Schlüssel ist die Action des Formulars.
+    thresholds:
+        contact: 0.5
+        domain_search: 0.3
+```
+
+Alle Optionen:
+
+| Option | Standard | Beschreibung |
+| --- | --- | --- |
+| `enabled` | `true` | Schaltet die Prüfung ab, ohne das Feld aus den Formularen zu nehmen |
+| `v3.site_key` / `v3.secret` | `''` | Schlüsselpaar der v3-Registrierung. Fehlt es, ist das Bundle inaktiv |
+| `v2.site_key` / `v2.secret` | `''` | Schlüsselpaar der v2-Registrierung. Fehlt es, gibt es keinen Rückfall |
+| `default_threshold` | `0.5` | Score, ab dem eine Einsendung ohne Checkbox durchgeht |
+| `thresholds` | `[]` | Schwellwert je Action, überschreibt den Standard |
+| `loading` | `on_interaction` | `on_interaction` oder `on_consent`, siehe „Rechtlicher Rahmen" |
+| `consent_event` | `sulu-recaptcha:consent` | Name des DOM-Ereignisses, das die Einwilligung meldet |
+| `on_missing_token` | `pass` | `pass` lässt Einsendungen ohne Token durch, `challenge` verlangt die Checkbox |
+| `verify_url` | `https://www.google.com/recaptcha/api/siteverify` | Endpunkt der serverseitigen Prüfung |
+| `timeout` | `5.0` | Hartes Timeout in Sekunden. Länger gilt als nicht erreichbar |
+
+## Ein Formular schützen
+
+Ein Feld im Formulartyp, mehr nicht:
+
+```php
+use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
+
+$builder
+    ->add('email', EmailType::class)
+    ->add('message', TextareaType::class)
+    ->add('captcha', RecaptchaType::class, [
+        'action' => 'contact',
+    ]);
+```
+
+Das Feld ist unmapped, im Datenobjekt hinter dem Formular landet nichts.
+
+| Option | Standard | Beschreibung |
+| --- | --- | --- |
+| `action` | `form` | Die Action, die an Google gemeldet wird, und zugleich der Schlüssel in `thresholds` |
+| `threshold` | `null` | Schwellwert nur für dieses Formular; schlägt die Konfiguration |
+
+Im Template genügt das übliche `form_row`:
+
+```twig
+{{ form_row(form.captcha) }}
+```
+
+Gerendert wird ein Container mit zwei versteckten Feldern und, sobald der Grenzfall eintritt, dem Checkbox-Widget. Das Ladeskript hängt das Theme selbst an, einmal je Seite, auch bei mehreren geschützten Formularen.
+
+Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer …>` genau einmal je Request aus) und `sulu_recaptcha_active()`.
+
+## Was wann passiert
+
+| Situation | Ergebnis |
+| --- | --- |
+| Score über oder auf dem Schwellwert, Action passt | geht durch |
+| Score unter dem Schwellwert | Checkbox |
+| Gemeldete Action passt nicht zur erwarteten | Checkbox |
+| Token abgelaufen oder schon verbraucht | Checkbox |
+| Gar kein Token (Skript blockiert, keine Einwilligung) | geht durch (`on_missing_token: pass`) |
+| Checkbox richtig beantwortet | geht durch, der Score spielt keine Rolle mehr |
+| Checkbox falsch oder abgelaufen | abgelehnt, Formular erscheint erneut mit Checkbox |
+| `siteverify` nicht erreichbar oder zu langsam | geht durch |
+| Kein v2-Schlüsselpaar hinterlegt | geht durch, mit Warnung im Log |
+| `enabled: false` oder kein v3-Schlüsselpaar | geht durch, ohne jede Prüfung |
+
+Der Rückfall braucht keine zweite Runde Serverlogik: Reicht der Score nicht, entsteht eine Constraint-Verletzung mit eigenem Fehlercode. Symfony rendert das Formular daraufhin erneut, und der Form-Typ erkennt den Code und rendert diesmal das Checkbox-Widget dazu. Die übrigen Eingaben bleiben erhalten.
+
+## Rechtlicher Rahmen
+
+Ob reCAPTCHA eine Einwilligung braucht, entscheidet das Projekt, nicht das Bundle. Die Datenschutzkonferenz sieht den Dienst kritisch, die französische Aufsicht CNIL hat ihn als einwilligungspflichtig eingestuft. Deshalb ist das Ladeverhalten konfigurierbar:
+
+**`loading: on_interaction`** (Standard) lädt bei der ersten Interaktion mit dem Formular, gestützt auf berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO). reCAPTCHA gehört dann nicht in eine einwilligungspflichtige Gruppe der Consent-Lösung.
+
+**`loading: on_consent`** lädt zusätzlich erst, wenn die Einwilligung vorliegt. Die Consent-Lösung des Projekts meldet sie aus ihrem Callback:
+
+```js
+document.dispatchEvent(new CustomEvent('sulu-recaptcha:consent'));
+```
+
+Feuert die Consent-Lösung, bevor das Ladeskript da ist, geht das Ereignis ins Leere. Für diesen Fall genügt ein Merker, den das Skript beim Start liest:
+
+```js
+window.suluRecaptchaConsent = true;
+```
+
+Ohne Einwilligung passiert nichts: Kein Skript, kein Token, und die Einsendung geht durch. Steht der Grenzfall an und fehlt die Einwilligung, lässt sich auch die Checkbox nicht anzeigen — dafür rendert das Theme einen Hinweis auf die Datenschutz-Einstellungen. Wer `on_consent` fährt, braucht deshalb zwingend eine tragfähige Absicherung dahinter.
+
+Die Besucher-IP wird bewusst **nicht** an Google mitgesendet. Sie ist dort optional und würde für einen geringen Gewinn an Score-Genauigkeit ein weiteres personenbezogenes Datum übergeben.
+
+## Den Schwellwert einstellen
+
+Jede Prüfung schreibt eine Zeile in den Kanal `sulu_recaptcha`: Ausgang, Action, Score und Schwellwert. Ohne IP, ohne Nutzerkennung, ohne dauerhafte Speicherung des Scores.
+
+```yaml
+# config/packages/monolog.yaml
+monolog:
+    handlers:
+        recaptcha:
+            type: stream
+            path: '%kernel.logs_dir%/recaptcha.log'
+            level: info
+            channels: ['sulu_recaptcha']
+```
+
+Sinnvolles Vorgehen: mit `default_threshold: 0.5` starten, ein paar Wochen mitlesen und dann je Formular nachziehen. Häufen sich `challenge_required`-Zeilen bei Scores um 0.4, ist der Schwellwert für dieses Formular zu streng.
+
+Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challenge_failed`, `token_expired`, `token_invalid`, `action_mismatch`, `missing_token_passed`, `missing_token_challenge`, `passed_unverifiable`, `passed_without_challenge_configured`, `secret_rejected`.
+
+`secret_rejected` steht auf `error` und meint fast immer ein vertauschtes oder falsch kopiertes Secret.
+
+## Testen ohne echte Schlüssel
+
+Google veröffentlicht ein Testschlüsselpaar, das **nur für die v2-Checkbox** existiert und immer besteht:
+
+```
+Site-Key: 6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI
+Secret:   6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe
+```
+
+Für v3 gibt es keine offiziellen Testschlüssel. Der v3-Pfad und die Grenzbereichslogik sind mit gemocktem HTTP-Client abgedeckt (`tests/`), das Verhalten von Ende zu Ende prüft man mit den echten Schlüsseln des jeweiligen Projekts.
+
+## Sulu 2.6 und Sulu 3
+
+Der Kern ist reines Symfony und funktioniert in jedem Symfony-Formular. „Sulu" im Namen heißt: getestet und dokumentiert für den Website-Kontext beider Versionen. Es gibt keine Sulu-spezifischen Klassen, keine Datenbanktabellen und keine Backend-Oberfläche, und deshalb auch keine getrennten Bundle-Versionen für Sulu 2.6 und Sulu 3.
+
+Eine Anbindung an `sulu/form-bundle` ist bewusst nicht gebaut. Wird sie in einem Projekt gebraucht, kommt sie dazu.
+
+Formulare, die per JavaScript nachgeladen werden, meldet man dem Skript mit:
+
+```js
+document.dispatchEvent(new CustomEvent('sulu-recaptcha:refresh'));
+```
+
+## Versionen
+
+| | |
+| --- | --- |
+| PHP | 8.2, 8.3, 8.4 |
+| Symfony | 5.4, 6.4, 7.x |
+| Sulu | 2.6, 3.0 |
+| reCAPTCHA | v3 und v2 (Checkbox). Kein Enterprise |
+
+## Was das Bundle nicht tut
+
+- Keine Speicherung von Scores oder Nutzersignalen über den Prüfvorgang hinaus.
+- Kein reCAPTCHA Enterprise.
+- Keine Ratenbegrenzung. Die gehört ins Projekt und trägt genau die Fälle, in denen reCAPTCHA ausfällt.
+- Kein Honigtopf und keine Zeitfalle. Beides ist billiger als reCAPTCHA und sollte davor stehen, nicht darin.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Kreativ&Söhne GmbH. Dieses Bundle wird nicht von Google entwickelt.

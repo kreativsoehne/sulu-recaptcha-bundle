@@ -1,0 +1,83 @@
+{
+    "name": "kreativsoehne/sulu-recaptcha-bundle",
+    "description": "Protects Symfony forms in Sulu 2.6 and Sulu 3 with Google reCAPTCHA v3, falling back to the v2 checkbox instead of rejecting borderline scores.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": [
+        "sulu",
+        "symfony",
+        "recaptcha",
+        "captcha",
+        "spam",
+        "formular"
+    ],
+    "authors": [
+        {
+            "name": "Kreativ&Söhne GmbH",
+            "homepage": "https://www.kreativundsoehne.de"
+        }
+    ],
+    "require": {
+        "ext-json": "*",
+        "php": "^8.2",
+        "psr/log": "^1.0 || ^2.0 || ^3.0",
+        "sulu/sulu": "^2.6 || ^3.0",
+        "symfony/config": "^5.4 || ^6.4 || ^7.0",
+        "symfony/dependency-injection": "^5.4 || ^6.4 || ^7.0",
+        "symfony/form": "^5.4 || ^6.4 || ^7.0",
+        "symfony/http-client": "^5.4 || ^6.4 || ^7.0",
+        "symfony/http-kernel": "^5.4 || ^6.4 || ^7.0",
+        "symfony/options-resolver": "^5.4 || ^6.4 || ^7.0",
+        "symfony/validator": "^5.4 || ^6.4 || ^7.0",
+        "twig/twig": "^3.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.40",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.2",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpunit/phpunit": "^10.5 || ^11.0",
+        "rector/rector": "^2.0",
+        "symfony/asset": "^5.4 || ^6.4 || ^7.0",
+        "symfony/http-client-contracts": "^2.5 || ^3.0",
+        "symfony/property-access": "^5.4 || ^6.4 || ^7.0",
+        "symfony/translation": "^5.4 || ^6.4 || ^7.0"
+    },
+    "suggest": {
+        "symfony/asset": "Builds the URL of the bundled loader script through the asset packages of the project."
+    },
+    "autoload": {
+        "psr-4": {
+            "KreativSoehne\\SuluRecaptchaBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "KreativSoehne\\SuluRecaptchaBundle\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "fix": [
+            "@php vendor/bin/rector process",
+            "@php vendor/bin/php-cs-fixer fix"
+        ],
+        "lint": [
+            "@php vendor/bin/php-cs-fixer fix --dry-run --diff",
+            "@php vendor/bin/phpstan analyse",
+            "@php vendor/bin/rector process --dry-run"
+        ],
+        "test": "@php vendor/bin/phpunit"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "phpstan/extension-installer": true,
+            "php-http/discovery": false
+        }
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0-dev"
+        }
+    }
+}

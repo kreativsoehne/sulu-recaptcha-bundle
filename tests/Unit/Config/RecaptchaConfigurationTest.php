@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the kreativsoehne/sulu-recaptcha-bundle package.
+ *
+ * (c) Kreativ&Söhne GmbH
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Config;
+
+use KreativSoehne\SuluRecaptchaBundle\Config\LoadingMode;
+use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
+use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use PHPUnit\Framework\TestCase;
+
+final class RecaptchaConfigurationTest extends TestCase
+{
+    public function testTheThresholdOfTheFormWinsOverEverything(): void
+    {
+        $config = $this->configuration(thresholds: ['contact' => 0.7]);
+
+        $this->assertEqualsWithDelta(0.2, $config->thresholdFor('contact', 0.2), \PHP_FLOAT_EPSILON);
+    }
+
+    public function testTheActionThresholdWinsOverTheDefault(): void
+    {
+        $config = $this->configuration(thresholds: ['contact' => 0.7]);
+
+        $this->assertEqualsWithDelta(0.7, $config->thresholdFor('contact'), \PHP_FLOAT_EPSILON);
+        $this->assertEqualsWithDelta(0.5, $config->thresholdFor('newsletter'), \PHP_FLOAT_EPSILON);
+    }
+
+    public function testWithoutAV3KeyPairTheBundleIsInactive(): void
+    {
+        $this->assertFalse($this->configuration(v3SiteKey: '')->isActive());
+        $this->assertFalse($this->configuration(v3Secret: '')->isActive());
+        $this->assertFalse($this->configuration(enabled: false)->isActive());
+        $this->assertTrue($this->configuration()->isActive());
+    }
+
+    public function testTheCheckboxNeedsBothOfItsOwnKeys(): void
+    {
+        $this->assertFalse($this->configuration(v2SiteKey: '')->hasChallenge());
+        $this->assertFalse($this->configuration(v2Secret: '')->hasChallenge());
+        $this->assertTrue($this->configuration()->hasChallenge());
+    }
+
+    public function testTheModesAreRead(): void
+    {
+        $config = $this->configuration(loading: 'on_consent', onMissingToken: 'challenge');
+
+        $this->assertSame(LoadingMode::OnConsent, $config->getLoading());
+        $this->assertSame(MissingTokenBehaviour::Challenge, $config->getOnMissingToken());
+    }
+
+    /**
+     * @param array<string, float> $thresholds
+     */
+    private function configuration(
+        bool $enabled = true,
+        string $v3SiteKey = 'v3-site-key',
+        string $v3Secret = 'v3-secret',
+        string $v2SiteKey = 'v2-site-key',
+        string $v2Secret = 'v2-secret',
+        array $thresholds = [],
+        string $loading = 'on_interaction',
+        string $onMissingToken = 'pass',
+    ): RecaptchaConfiguration {
+        return new RecaptchaConfiguration(
+            enabled: $enabled,
+            v3SiteKey: $v3SiteKey,
+            v3Secret: $v3Secret,
+            v2SiteKey: $v2SiteKey,
+            v2Secret: $v2Secret,
+            defaultThreshold: 0.5,
+            thresholds: $thresholds,
+            loading: $loading,
+            consentEvent: 'sulu-recaptcha:consent',
+            onMissingToken: $onMissingToken,
+        );
+    }
+}

@@ -1,0 +1,22 @@
+{% block sulu_recaptcha_widget %}
+    {% if recaptcha_active %}
+        <div class="sulu-recaptcha"
+             data-sulu-recaptcha
+             data-action="{{ recaptcha_action }}"
+             data-loading="{{ recaptcha_loading }}"
+             data-consent-event="{{ recaptcha_consent_event }}"
+             data-v3-site-key="{{ recaptcha_v3_site_key }}">
+            {{- form_widget(form.v3) -}}
+            {{- form_widget(form.v2) -}}
+            {% if recaptcha_challenge %}
+                <div class="sulu-recaptcha__challenge"
+                     data-recaptcha-challenge
+                     data-v2-site-key="{{ recaptcha_v2_site_key }}"></div>
+                <p class="sulu-recaptcha__hint" data-recaptcha-hint hidden>
+                    {{ 'Die Bestätigung braucht deine Einwilligung in den Datenschutz-Einstellungen.'|trans({}, 'sulu_recaptcha') }}
+                </p>
+            {% endif %}
+        </div>
+        {{ sulu_recaptcha_script() }}
+    {% endif %}
+{% endblock %}
