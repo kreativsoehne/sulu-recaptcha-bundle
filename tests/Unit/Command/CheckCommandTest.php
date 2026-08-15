@@ -23,60 +23,67 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class CheckCommandTest extends TestCase
 {
-    public function testAnAcceptedSecretIsRecognisedByTheAnswerAboutTheToken(): void
+    public function testItShowsWhatIsConfiguredAndThatGoogleAnswers(): void
     {
-        // Google complains about the token, not about the secret. That is the
-        // whole check: the secret got through.
-        $verifier = new QueuedVerifier(
-            Result::rejected(['invalid-input-response']),
-            Result::rejected(['invalid-input-response']),
-        );
-
-        $tester = $this->execute($verifier);
+        $tester = $this->execute(new QueuedVerifier(Result::rejected(['invalid-input-response'])));
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
-        $this->assertStringContainsString('v3: Secret akzeptiert', $tester->getDisplay());
-        $this->assertStringContainsString('v2: Secret akzeptiert', $tester->getDisplay());
+        $this->assertStringContainsString('Konfigurationsdateien', $tester->getDisplay());
+        $this->assertStringContainsString('vollständig', $tester->getDisplay());
+        $this->assertStringContainsString('antwortet', $tester->getDisplay());
     }
 
-    public function testAWrongSecretFailsTheCommand(): void
+    /**
+     * The whole point of the closing note: nobody may read a green command as
+     * proof that the secrets are right.
+     */
+    public function testItSaysPlainlyThatASecretCannotBeProvenHere(): void
     {
-        $verifier = new QueuedVerifier(
-            Result::rejected(['invalid-input-secret']),
-            Result::rejected(['invalid-input-response']),
+        $display = $this->execute(new QueuedVerifier(Result::rejected(['invalid-input-response'])))->getDisplay();
+
+        $this->assertStringContainsString('nicht feststellen', $display);
+        $this->assertStringContainsString('token_invalid', $display);
+    }
+
+    public function testAHalfKeyPairFailsTheCommand(): void
+    {
+        $tester = $this->execute(
+            new QueuedVerifier(Result::rejected(['invalid-input-response'])),
+            $this->configuration(v3Secret: ''),
         );
 
-        $tester = $this->execute($verifier);
-
         $this->assertSame(Command::FAILURE, $tester->getStatusCode());
-        $this->assertStringContainsString('Secret abgelehnt', $tester->getDisplay());
+        $this->assertStringContainsString('Secret fehlt', $tester->getDisplay());
+        $this->assertStringContainsString('halb gepflegt', $tester->getDisplay());
     }
 
-    public function testAnUnreachableGoogleIsAWarningAndNoFailure(): void
+    public function testAnEmptyPairIsNoError(): void
     {
-        $tester = $this->execute(new QueuedVerifier(Result::unavailable(), Result::unavailable()));
+        $tester = $this->execute(
+            new QueuedVerifier(Result::rejected(['invalid-input-response'])),
+            $this->configuration(v2SiteKey: '', v2Secret: ''),
+        );
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('leer', $tester->getDisplay());
+    }
+
+    public function testAnUnreachableEndpointIsAWarningAndNoFailure(): void
+    {
+        $tester = $this->execute(new QueuedVerifier(Result::unavailable()));
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
         $this->assertStringContainsString('nicht erreichbar', $tester->getDisplay());
     }
 
-    public function testAnUnconfiguredBundleSaysSoInsteadOfAskingGoogle(): void
+    public function testAnInactiveBundleIsReportedAsSuch(): void
     {
-        $verifier = new QueuedVerifier();
-        $tester = $this->execute($verifier, $this->configuration(v3Secret: ''));
+        $tester = $this->execute(
+            new QueuedVerifier(Result::rejected(['invalid-input-response'])),
+            $this->configuration(enabled: false),
+        );
 
-        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
-        $this->assertStringContainsString('Kein v3-Schlüsselpaar', $tester->getDisplay());
-        $this->assertSame([], $verifier->calls);
-    }
-
-    public function testAMissingCheckboxPairIsPointedOut(): void
-    {
-        $verifier = new QueuedVerifier(Result::rejected(['invalid-input-response']));
-        $tester = $this->execute($verifier, $this->configuration(v2Secret: ''));
-
-        $this->assertStringContainsString('Kein v2-Schlüsselpaar', $tester->getDisplay());
-        $this->assertCount(1, $verifier->calls);
+        $this->assertStringContainsString('nein', $tester->getDisplay());
     }
 
     private function execute(QueuedVerifier $verifier, ?RecaptchaConfiguration $config = null): CommandTester
@@ -88,14 +95,16 @@ final class CheckCommandTest extends TestCase
     }
 
     private function configuration(
+        bool $enabled = true,
         string $v3Secret = 'v3-secret',
+        string $v2SiteKey = 'v2-site-key',
         string $v2Secret = 'v2-secret',
     ): RecaptchaConfiguration {
         return new RecaptchaConfiguration(
-            enabled: true,
+            enabled: $enabled,
             v3SiteKey: 'v3-site-key',
             v3Secret: $v3Secret,
-            v2SiteKey: 'v2-site-key',
+            v2SiteKey: $v2SiteKey,
             v2Secret: $v2Secret,
             defaultThreshold: 0.5,
             thresholds: [],

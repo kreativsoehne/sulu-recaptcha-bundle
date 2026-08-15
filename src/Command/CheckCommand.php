@@ -16,6 +16,7 @@ namespace KreativSoehne\SuluRecaptchaBundle\Command;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Entity\RecaptchaSettings;
 use KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository;
+use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
 use KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifierInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -24,21 +25,25 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Checks the stored secrets against Google before a typo shows up in the log of
- * missed contact requests.
+ * Shows what is configured where, and whether Google can be reached at all.
  *
- * The trick is a deliberately invalid token: Google answers
- * "invalid-input-response" when the secret is right and only the token is
- * rubbish, and "invalid-input-secret" when the secret itself is wrong. No valid
- * token needed, and none can be produced from the console anyway.
+ * What this command deliberately does not claim: that a secret is correct.
+ * Google answers "invalid-input-response" to any check without a genuine token,
+ * no matter whether the secret is right, wrong or complete nonsense, so a secret
+ * cannot be proven from the console. What a wrong secret does show up as is
+ * described in the closing note.
  */
 #[AsCommand(
     name: 'sulu:recaptcha:check',
-    description: 'Prüft die hinterlegten reCAPTCHA-Schlüssel gegen Google.',
+    description: 'Zeigt die hinterlegten reCAPTCHA-Schlüssel und prüft, ob Google erreichbar ist.',
 )]
 final class CheckCommand extends Command
 {
-    private const PROBE_TOKEN = 'sulu-recaptcha-probe';
+    /**
+     * Any token is rejected without a genuine one from the browser. It only
+     * serves to see whether the endpoint answers at all.
+     */
+    private const PROBE_TOKEN = 'sulu-recaptcha-reachability-probe';
 
     public function __construct(
         private readonly RecaptchaVerifierInterface $verifier,
@@ -51,61 +56,75 @@ final class CheckCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $ui = new SymfonyStyle($input, $output);
-        $failed = false;
+        $rows = [];
+        $incomplete = false;
 
         foreach ($this->configurations() as $label => $configuration) {
-            $ui->section($label);
+            $rows[] = [
+                $label,
+                $configuration->isActive() ? 'ja' : 'nein',
+                $this->pairState($configuration->getV3SiteKey(), $configuration->getV3Secret()),
+                $this->pairState($configuration->getV2SiteKey(), $configuration->getV2Secret()),
+                \sprintf('%.2f', $configuration->thresholdFor(Recaptcha::DEFAULT_ACTION)),
+            ];
 
-            if (!$configuration->isActive()) {
-                $ui->warning('Kein v3-Schlüsselpaar hinterlegt. Das Bundle ist hier inaktiv und lässt jede Einsendung durch.');
-
-                continue;
-            }
-
-            $failed = $this->checkPair($ui, 'v3', $configuration->getV3Secret()) || $failed;
-
-            if (!$configuration->hasChallenge()) {
-                $ui->warning('Kein v2-Schlüsselpaar hinterlegt. Ein zu niedriger Score hat damit keinen Rückfall und geht durch.');
-
-                continue;
-            }
-
-            $failed = $this->checkPair($ui, 'v2', $configuration->getV2Secret()) || $failed;
+            $incomplete = $incomplete
+                || $this->isHalfPair($configuration->getV3SiteKey(), $configuration->getV3Secret())
+                || $this->isHalfPair($configuration->getV2SiteKey(), $configuration->getV2Secret());
         }
 
-        if ($failed) {
-            $ui->error('Mindestens ein Secret wurde von Google nicht akzeptiert.');
+        $ui->table(['Quelle', 'Aktiv', 'v3', 'v2', 'Schwellwert'], $rows);
+
+        $this->reportReachability($ui);
+
+        $ui->note([
+            'Ob ein Secret stimmt, lässt sich hier nicht feststellen: Ohne echtes Token aus dem Browser',
+            'antwortet Google immer mit "invalid-input-response", gleich ob das Secret richtig ist.',
+            'Ein falsches Secret zeigt sich im Betrieb daran, dass jede Einsendung als "token_invalid"',
+            'im Kanal sulu_recaptcha landet und alle Besucher die Checkbox bekommen.',
+        ]);
+
+        if ($incomplete) {
+            $ui->error('Mindestens ein Schlüsselpaar ist halb gepflegt. Ein Site-Key ohne Secret wirkt wie gar kein Schlüssel.');
 
             return Command::FAILURE;
         }
 
-        $ui->success('Alle geprüften Secrets werden von Google akzeptiert.');
-
         return Command::SUCCESS;
     }
 
-    /**
-     * @return bool whether the check failed
-     */
-    private function checkPair(SymfonyStyle $ui, string $version, string $secret): bool
+    private function reportReachability(SymfonyStyle $ui): void
     {
-        $result = $this->verifier->verify($secret, self::PROBE_TOKEN);
+        $result = $this->verifier->verify('reachability-probe', self::PROBE_TOKEN);
 
         if ($result->unavailable) {
-            $ui->warning(\sprintf('%s: Google war nicht erreichbar (%s). Im Betrieb würde eine Einsendung hier durchgelassen.', $version, (string) $result->unavailableReason));
+            $ui->warning(\sprintf(
+                'Der siteverify-Endpunkt war nicht erreichbar (%s). Im Betrieb würde jede Einsendung durchgelassen.',
+                (string) $result->unavailableReason,
+            ));
 
-            return false;
+            return;
         }
 
-        if ($result->isConfigurationFailure()) {
-            $ui->text(\sprintf('<error>%s: Secret abgelehnt</error> (%s)', $version, \implode(', ', $result->errorCodes)));
+        $ui->success('Der siteverify-Endpunkt antwortet.');
+    }
 
-            return true;
+    private function pairState(string $siteKey, string $secret): string
+    {
+        if ('' !== $siteKey && '' !== $secret) {
+            return 'vollständig';
         }
 
-        $ui->text(\sprintf('<info>%s: Secret akzeptiert</info>', $version));
+        if ('' === $siteKey && '' === $secret) {
+            return 'leer';
+        }
 
-        return false;
+        return '' === $secret ? 'Secret fehlt' : 'Site-Key fehlt';
+    }
+
+    private function isHalfPair(string $siteKey, string $secret): bool
+    {
+        return ('' === $siteKey) !== ('' === $secret);
     }
 
     /**

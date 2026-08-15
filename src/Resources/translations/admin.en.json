@@ -1,3 +1,7 @@
 {
-    "sulu_recaptcha.title": "reCAPTCHA"
+    "sulu_recaptcha.title": "reCAPTCHA",
+    "sulu_recaptcha.enabled": "Active",
+    "sulu_recaptcha.v3_configured": "v3 keys",
+    "sulu_recaptcha.v2_configured": "v2 keys",
+    "sulu_recaptcha.threshold": "Threshold"
 }

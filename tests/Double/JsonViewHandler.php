@@ -15,6 +15,7 @@ namespace KreativSoehne\SuluRecaptchaBundle\Tests\Double;
 
 use FOS\RestBundle\View\View;
 use FOS\RestBundle\View\ViewHandlerInterface;
+use Sulu\Component\Rest\ListBuilder\CollectionRepresentation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,7 +37,14 @@ final class JsonViewHandler implements ViewHandlerInterface
 
     public function handle(View $view, ?Request $request = null): Response
     {
-        return new JsonResponse($view->getData(), $view->getStatusCode() ?? 200);
+        $data = $view->getData();
+
+        if ($data instanceof CollectionRepresentation) {
+            // The HAL shape the serializer of the project produces.
+            $data = ['_embedded' => [$data->getRel() => \array_values((array) $data->getData())]];
+        }
+
+        return new JsonResponse($data, $view->getStatusCode() ?? 200);
     }
 
     public function createRedirectResponse(View $view, string $location, string $format): Response

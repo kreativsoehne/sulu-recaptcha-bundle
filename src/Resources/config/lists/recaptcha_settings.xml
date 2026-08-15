@@ -1,0 +1,43 @@
+<?xml version="1.0" ?>
+<list xmlns="http://schemas.sulu.io/list-builder/list">
+    <key>recaptcha_settings</key>
+
+    <properties>
+        <property
+            name="title"
+            visibility="always"
+            translation="sulu_admin.title"
+            sortable="false"
+        />
+        <property
+            name="enabled"
+            visibility="always"
+            translation="sulu_recaptcha.enabled"
+            sortable="false"
+        >
+            <transformer type="bool"/>
+        </property>
+        <property
+            name="v3Configured"
+            visibility="always"
+            translation="sulu_recaptcha.v3_configured"
+            sortable="false"
+        >
+            <transformer type="bool"/>
+        </property>
+        <property
+            name="v2Configured"
+            visibility="always"
+            translation="sulu_recaptcha.v2_configured"
+            sortable="false"
+        >
+            <transformer type="bool"/>
+        </property>
+        <property
+            name="threshold"
+            visibility="yes"
+            translation="sulu_recaptcha.threshold"
+            sortable="false"
+        />
+    </properties>
+</list>

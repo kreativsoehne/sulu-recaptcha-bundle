@@ -18,7 +18,7 @@ use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
 use KreativSoehne\SuluRecaptchaBundle\Entity\RecaptchaSettings;
 use KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository;
 use Sulu\Component\Rest\AbstractRestController;
-use Sulu\Component\Rest\Exception\EntityNotFoundException;
+use Sulu\Component\Rest\ListBuilder\CollectionRepresentation;
 use Sulu\Component\Security\SecuredControllerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -26,6 +26,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The backend endpoint for the keys of one website branch.
+ *
+ * The resource is addressed by the webspace key, not by a database id: there is
+ * exactly one record per branch, and it exists logically even before anyone has
+ * saved anything. That saves writing a phantom row when the tab is first opened.
  *
  * A secret never travels back to the browser. What the form gets is a
  * placeholder of fixed length, which says nothing about the stored value, not
@@ -45,51 +49,39 @@ final class RecaptchaSettingsController extends AbstractRestController implement
     }
 
     /**
-     * Loads the settings of a website branch. The admin asks for them without an
-     * id, only with the webspace key, and gets an empty object when nothing has
-     * been stored yet.
+     * The list behind the tab. Always exactly one row, whether or not something
+     * has been saved, so it can be opened right away.
      */
     public function cgetAction(Request $request): Response
     {
-        $settings = $this->repository->findByWebspaceKey($this->webspaceKey($request));
-
-        return $this->handleView($this->view($settings instanceof RecaptchaSettings ? $this->represent($settings) : new \stdClass(), 200));
-    }
-
-    public function getAction(int $id): Response
-    {
-        return $this->handleView($this->view($this->represent($this->find($id)), 200));
-    }
-
-    /**
-     * The first save of a website branch. Everything after that runs through
-     * putAction, because the admin then knows the id.
-     */
-    public function postAction(Request $request): Response
-    {
         $webspaceKey = $this->webspaceKey($request);
-        $settings = $this->repository->findByWebspaceKey($webspaceKey) ?? new RecaptchaSettings($webspaceKey);
+        $representation = $this->represent($webspaceKey, $this->repository->findByWebspaceKey($webspaceKey));
 
-        $this->apply($settings, $request);
-        $this->repository->save($settings);
-
-        return $this->handleView($this->view($this->represent($settings), 200));
+        return $this->handleView($this->view(
+            new CollectionRepresentation([$representation], RecaptchaAdmin::RESOURCE_KEY),
+            200,
+        ));
     }
 
-    public function putAction(Request $request, int $id): Response
+    public function getAction(string $id): Response
     {
-        $settings = $this->find($id);
+        return $this->handleView($this->view($this->represent($id, $this->repository->findByWebspaceKey($id)), 200));
+    }
+
+    public function putAction(Request $request, string $id): Response
+    {
+        $settings = $this->repository->findByWebspaceKey($id) ?? new RecaptchaSettings($id);
 
         $this->apply($settings, $request);
         $this->repository->save($settings);
 
-        return $this->handleView($this->view($this->represent($settings), 200));
+        return $this->handleView($this->view($this->represent($id, $settings), 200));
     }
 
     public function getSecurityContext(): string
     {
         $request = $this->requestStack->getCurrentRequest();
-        $webspaceKey = $request instanceof Request ? $request->query->get('webspace') : null;
+        $webspaceKey = null !== $request ? $request->query->get('webspace') : null;
 
         return RecaptchaAdmin::securityContext(\is_string($webspaceKey) ? $webspaceKey : '');
     }
@@ -99,17 +91,6 @@ final class RecaptchaSettingsController extends AbstractRestController implement
         $locale = $request->query->get('locale');
 
         return \is_string($locale) ? $locale : null;
-    }
-
-    private function find(int $id): RecaptchaSettings
-    {
-        $settings = $this->repository->find($id);
-
-        if (!$settings instanceof RecaptchaSettings) {
-            throw new EntityNotFoundException(RecaptchaSettings::class, $id);
-        }
-
-        return $settings;
     }
 
     private function apply(RecaptchaSettings $settings, Request $request): void
@@ -167,17 +148,19 @@ final class RecaptchaSettingsController extends AbstractRestController implement
     /**
      * @return array<string, mixed>
      */
-    private function represent(RecaptchaSettings $settings): array
+    private function represent(string $webspaceKey, ?RecaptchaSettings $settings): array
     {
         return [
-            'id' => $settings->getId(),
-            'webspaceKey' => $settings->getWebspaceKey(),
-            'enabled' => $settings->isEnabled(),
-            'v3SiteKey' => $settings->getV3SiteKey(),
-            'v2SiteKey' => $settings->getV2SiteKey(),
-            'threshold' => $settings->getThreshold(),
-            'v3Secret' => null !== $settings->getV3Secret() ? self::SECRET_PLACEHOLDER : null,
-            'v2Secret' => null !== $settings->getV2Secret() ? self::SECRET_PLACEHOLDER : null,
+            'id' => $webspaceKey,
+            'title' => $webspaceKey,
+            'enabled' => $settings?->isEnabled() ?? true,
+            'v3SiteKey' => $settings?->getV3SiteKey(),
+            'v2SiteKey' => $settings?->getV2SiteKey(),
+            'threshold' => $settings?->getThreshold(),
+            'v3Secret' => null !== $settings?->getV3Secret() ? self::SECRET_PLACEHOLDER : null,
+            'v2Secret' => null !== $settings?->getV2Secret() ? self::SECRET_PLACEHOLDER : null,
+            'v3Configured' => null !== $settings?->getV3SiteKey() && null !== $settings->getV3Secret(),
+            'v2Configured' => null !== $settings?->getV2SiteKey() && null !== $settings->getV2Secret(),
         ];
     }
 

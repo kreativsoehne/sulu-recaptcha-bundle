@@ -38,18 +38,39 @@ final class RecaptchaSettingsControllerTest extends TestCase
         $settings->setV3Secret('the-real-secret');
         $this->stored = $settings;
 
-        $data = $this->json($this->controller()->cgetAction($this->request(['webspace' => 'shop'])));
+        $data = $this->json($this->controller()->getAction('shop'));
 
         $this->assertSame('site-key', $data['v3SiteKey']);
         $this->assertSame(RecaptchaSettingsController::SECRET_PLACEHOLDER, $data['v3Secret']);
         $this->assertStringNotContainsString('the-real-secret', (string) \json_encode($data));
     }
 
-    public function testAnUnknownWebsiteBranchAnswersWithAnEmptyObject(): void
+    public function testTheListAlwaysHasExactlyOneRowEvenWithoutAStoredRecord(): void
     {
-        $response = $this->controller()->cgetAction($this->request(['webspace' => 'shop']));
+        $data = $this->json($this->controller()->cgetAction($this->request(['webspace' => 'shop'])));
 
-        $this->assertSame('{}', $response->getContent());
+        $this->assertIsArray($data['_embedded']);
+        $rows = $data['_embedded']['recaptcha_settings'];
+        $this->assertIsArray($rows);
+        $this->assertCount(1, $rows);
+        $this->assertSame('shop', $rows[0]['id']);
+        $this->assertFalse($rows[0]['v3Configured']);
+        $this->assertNull($rows[0]['v3Secret']);
+    }
+
+    public function testTheRowReportsWhenBothKeyPairsAreComplete(): void
+    {
+        $settings = new RecaptchaSettings('shop');
+        $settings->setV3SiteKey('site');
+        $settings->setV3Secret('secret');
+        $settings->setV2SiteKey('site2');
+        $settings->setV2Secret('secret2');
+        $this->stored = $settings;
+
+        $data = $this->json($this->controller()->getAction('shop'));
+
+        $this->assertTrue($data['v3Configured']);
+        $this->assertTrue($data['v2Configured']);
     }
 
     public function testSendingThePlaceholderBackKeepsTheStoredSecret(): void
@@ -58,10 +79,10 @@ final class RecaptchaSettingsControllerTest extends TestCase
         $settings->setV3Secret('the-real-secret');
         $this->stored = $settings;
 
-        $this->controller()->postAction($this->request(
+        $this->controller()->putAction($this->request(
             ['webspace' => 'shop'],
             ['v3SiteKey' => 'site-key', 'v3Secret' => RecaptchaSettingsController::SECRET_PLACEHOLDER],
-        ));
+        ), 'shop');
 
         $this->assertSame('the-real-secret', $settings->getV3Secret());
         $this->assertSame('site-key', $settings->getV3SiteKey());
@@ -73,7 +94,7 @@ final class RecaptchaSettingsControllerTest extends TestCase
         $settings->setV3Secret('the-real-secret');
         $this->stored = $settings;
 
-        $this->controller()->postAction($this->request(['webspace' => 'shop'], ['v3Secret' => '']));
+        $this->controller()->putAction($this->request(['webspace' => 'shop'], ['v3Secret' => '']), 'shop');
 
         $this->assertNull($settings->getV3Secret());
     }
@@ -84,28 +105,28 @@ final class RecaptchaSettingsControllerTest extends TestCase
         $settings->setV3Secret('the-real-secret');
         $this->stored = $settings;
 
-        $this->controller()->postAction($this->request(['webspace' => 'shop'], ['v3Secret' => 'a-new-secret']));
+        $this->controller()->putAction($this->request(['webspace' => 'shop'], ['v3Secret' => 'a-new-secret']), 'shop');
 
         $this->assertSame('a-new-secret', $settings->getV3Secret());
     }
 
     public function testTheFirstSaveOfAWebsiteBranchCreatesTheRecord(): void
     {
-        $data = $this->json($this->controller()->postAction($this->request(
+        $data = $this->json($this->controller()->putAction($this->request(
             ['webspace' => 'shop'],
             ['v3SiteKey' => 'site-key', 'v3Secret' => 'secret', 'threshold' => 0.3],
-        )));
+        ), 'shop'));
 
         $this->assertInstanceOf(RecaptchaSettings::class, $this->stored);
         $this->assertSame('shop', $this->stored->getWebspaceKey());
         $this->assertSame('secret', $this->stored->getV3Secret());
         $this->assertEqualsWithDelta(0.3, (float) $this->stored->getThreshold(), \PHP_FLOAT_EPSILON);
-        $this->assertSame('shop', $data['webspaceKey']);
+        $this->assertSame('shop', $data['id']);
     }
 
     public function testTheThresholdStaysWithinItsRange(): void
     {
-        $this->controller()->postAction($this->request(['webspace' => 'shop'], ['threshold' => 5]));
+        $this->controller()->putAction($this->request(['webspace' => 'shop'], ['threshold' => 5]), 'shop');
 
         $this->assertInstanceOf(RecaptchaSettings::class, $this->stored);
         $this->assertEqualsWithDelta(1.0, (float) $this->stored->getThreshold(), \PHP_FLOAT_EPSILON);
@@ -113,7 +134,7 @@ final class RecaptchaSettingsControllerTest extends TestCase
 
     public function testAnEmptyThresholdFallsBackToTheConfiguration(): void
     {
-        $this->controller()->postAction($this->request(['webspace' => 'shop'], ['threshold' => '']));
+        $this->controller()->putAction($this->request(['webspace' => 'shop'], ['threshold' => '']), 'shop');
 
         $this->assertInstanceOf(RecaptchaSettings::class, $this->stored);
         $this->assertNull($this->stored->getThreshold());

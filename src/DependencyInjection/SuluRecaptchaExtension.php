@@ -61,6 +61,9 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
                 'forms' => [
                     'directories' => [\dirname(__DIR__) . '/Resources/config/forms'],
                 ],
+                'lists' => [
+                    'directories' => [\dirname(__DIR__) . '/Resources/config/lists'],
+                ],
                 'resources' => [
                     RecaptchaAdmin::RESOURCE_KEY => [
                         'routes' => [
@@ -100,7 +103,13 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
 
         // The backend part only makes sense where Sulu and Doctrine are present.
         // A plain Symfony application gets the rest and works.
-        if ($container->hasExtension('sulu_admin') && $container->hasExtension('doctrine')) {
+        //
+        // Asked over "kernel.bundles" and not with hasExtension(): while load()
+        // runs, the container is a wrapper that knows only this extension, so
+        // hasExtension() would answer no for every other bundle.
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+
+        if (\is_array($bundles) && \array_key_exists('SuluAdminBundle', $bundles) && \array_key_exists('DoctrineBundle', $bundles)) {
             $loader->load('services_admin.yaml');
         }
     }

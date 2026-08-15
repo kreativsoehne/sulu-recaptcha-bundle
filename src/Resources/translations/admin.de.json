@@ -1,3 +1,7 @@
 {
-    "sulu_recaptcha.title": "reCAPTCHA"
+    "sulu_recaptcha.title": "reCAPTCHA",
+    "sulu_recaptcha.enabled": "Aktiv",
+    "sulu_recaptcha.v3_configured": "v3-Schlüssel",
+    "sulu_recaptcha.v2_configured": "v2-Schlüssel",
+    "sulu_recaptcha.threshold": "Schwellwert"
 }

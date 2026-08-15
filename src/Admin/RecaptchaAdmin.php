@@ -14,22 +14,29 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\Admin;
 
 use Sulu\Bundle\AdminBundle\Admin\Admin;
-use Sulu\Bundle\AdminBundle\Admin\View\ToolbarAction;
 use Sulu\Bundle\AdminBundle\Admin\View\ViewBuilderFactoryInterface;
 use Sulu\Bundle\AdminBundle\Admin\View\ViewCollection;
 use Sulu\Component\Security\Authorization\PermissionTypes;
 use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
 use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
+use Sulu\Component\Webspace\Webspace;
 
 /**
  * Hangs a tab on every website branch, next to the analytics of Sulu itself.
  * That is the same place editors already look for the keys of other services.
+ *
+ * It is a list with an overlay form and not a plain form, although there is only
+ * ever one record per branch: the webspace tabs carry no resource store of their
+ * own, so a form view directly below them has nothing to work with. Sulu solves
+ * it the same way for analytics. The single row doubles as a status display.
  */
 final class RecaptchaAdmin extends Admin
 {
     public const SETTINGS_VIEW = 'sulu_recaptcha.webspace_settings';
 
     public const RESOURCE_KEY = 'recaptcha_settings';
+
+    public const LIST_KEY = 'recaptcha_settings';
 
     public const FORM_KEY = 'recaptcha_settings';
 
@@ -59,15 +66,19 @@ final class RecaptchaAdmin extends Admin
 
         $viewCollection->add(
             $this->viewBuilderFactory
-                ->createFormViewBuilder(self::SETTINGS_VIEW, '/recaptcha')
-                ->setResourceKey(self::RESOURCE_KEY)
-                ->setFormKey(self::FORM_KEY)
+                ->createFormOverlayListViewBuilder(static::SETTINGS_VIEW, '/recaptcha')
+                ->setResourceKey(static::RESOURCE_KEY)
+                ->setListKey(static::LIST_KEY)
+                ->setFormKey(static::FORM_KEY)
+                ->addListAdapters(['table'])
+                ->addAdapterOptions(['table' => ['skin' => 'light']])
+                ->addRouterAttributesToListRequest(['webspace'])
+                ->addRouterAttributesToFormRequest(['webspace'])
+                ->disableSearching()
+                ->disableSelection()
                 ->setTabTitle('sulu_recaptcha.title')
                 ->setTabOrder(3072)
-                ->addRouterAttributesToFormRequest(['webspace'])
-                ->setIdQueryParameter('webspace')
-                ->addToolbarActions([new ToolbarAction('sulu_admin.save')])
-                ->setParent(self::WEBSPACE_TABS_VIEW)
+                ->setParent(static::WEBSPACE_TABS_VIEW)
                 ->addRerenderAttribute('webspace'),
         );
     }
@@ -77,7 +88,9 @@ final class RecaptchaAdmin extends Admin
         $contexts = [];
 
         foreach ($this->webspaceManager->getWebspaceCollection() as $webspace) {
-            $contexts[self::securityContext($webspace->getKey())] = $this->permissions();
+            if ($webspace instanceof Webspace) {
+                $contexts[self::securityContext($webspace->getKey())] = $this->permissions();
+            }
         }
 
         return [
@@ -106,7 +119,8 @@ final class RecaptchaAdmin extends Admin
     private function hasPermissionForAnyWebspace(): bool
     {
         foreach ($this->webspaceManager->getWebspaceCollection() as $webspace) {
-            if ($this->securityChecker->hasPermission(self::securityContext($webspace->getKey()), PermissionTypes::EDIT)
+            if ($webspace instanceof Webspace
+                && $this->securityChecker->hasPermission(self::securityContext($webspace->getKey()), PermissionTypes::EDIT)
             ) {
                 return true;
             }

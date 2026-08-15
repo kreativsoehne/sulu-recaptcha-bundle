@@ -2,26 +2,23 @@ sulu_recaptcha.cget_settings:
     path: /recaptcha-settings
     methods: [GET]
     defaults:
+        _format: json
         _controller: KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController::cgetAction
-
-sulu_recaptcha.post_settings:
-    path: /recaptcha-settings
-    methods: [POST]
-    defaults:
-        _controller: KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController::postAction
 
 sulu_recaptcha.get_settings:
     path: /recaptcha-settings/{id}
     methods: [GET]
     requirements:
-        id: \d+
+        id: '[a-zA-Z0-9_\-]+'
     defaults:
+        _format: json
         _controller: KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController::getAction
 
 sulu_recaptcha.put_settings:
     path: /recaptcha-settings/{id}
     methods: [PUT]
     requirements:
-        id: \d+
+        id: '[a-zA-Z0-9_\-]+'
     defaults:
+        _format: json
         _controller: KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController::putAction

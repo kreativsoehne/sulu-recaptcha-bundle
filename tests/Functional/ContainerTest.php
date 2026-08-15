@@ -108,6 +108,8 @@ final class ContainerTest extends TestCase
     {
         $container = $this->compile();
 
+        $this->assertSame([], $container->getParameter('kernel.bundles'));
+
         $this->assertInstanceOf(StaticConfigurationProvider::class, $container->get(RecaptchaConfigurationProviderInterface::class));
         $this->assertFalse($container->has(RecaptchaSettingsController::class));
     }
@@ -215,8 +217,12 @@ final class ContainerTest extends TestCase
         $container->setAlias(RequestStack::class, 'request_stack');
 
         if ($withBackend) {
-            $container->registerExtension(new DummyExtension('doctrine'));
-            $container->registerExtension(new DummyExtension('sulu_admin'));
+            // The way a real kernel reports it. hasExtension() is unusable in
+            // load(), see the comment in the extension.
+            $container->setParameter('kernel.bundles', [
+                'SuluAdminBundle' => 'Sulu\\Bundle\\AdminBundle\\SuluAdminBundle',
+                'DoctrineBundle' => 'Doctrine\\Bundle\\DoctrineBundle\\DoctrineBundle',
+            ]);
             $container->setDefinition('fos_rest.view_handler', (new Definition(ViewHandlerInterface::class))->setSynthetic(true));
             $container->setAlias(ViewHandlerInterface::class, 'fos_rest.view_handler');
         }
