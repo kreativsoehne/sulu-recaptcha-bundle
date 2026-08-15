@@ -60,7 +60,10 @@ final class RecaptchaValidator extends ConstraintValidator
         $challengeToken = $this->token($value, 'v2');
         $scoreToken = $this->token($value, 'v3');
 
-        if ('' !== $challengeToken) {
+        // Only look at a checkbox answer if a checkbox could have been asked
+        // for. Otherwise anyone could send an arbitrary v2 field and land in a
+        // dead end that no widget can resolve.
+        if ('' !== $challengeToken && $config->hasChallenge()) {
             $this->validateChallenge($config, $challengeToken, $action, $constraint);
 
             return;

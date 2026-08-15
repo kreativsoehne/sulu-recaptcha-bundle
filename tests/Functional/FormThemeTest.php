@@ -72,6 +72,18 @@ final class FormThemeTest extends TestCase
         $this->assertStringNotContainsString('v2-secret', $html);
     }
 
+    /**
+     * The keys come from the backend, so an editor must not be able to break
+     * out of the attribute with them.
+     */
+    public function testASiteKeyCannotBreakOutOfItsAttribute(): void
+    {
+        $html = $this->render($this->form($this->configuration(v3SiteKey: '"><script>alert(1)</script>')));
+
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+        $this->assertStringContainsString('&quot;&gt;&lt;script&gt;', $html);
+    }
+
     public function testTheLoaderScriptIsPrintedWithDefer(): void
     {
         $html = $this->render($this->form());
@@ -139,11 +151,11 @@ final class FormThemeTest extends TestCase
         return $renderer->searchAndRenderBlock($form->createView(), 'widget');
     }
 
-    private function configuration(string $v3Secret = 'v3-secret', string $badge = 'visible'): RecaptchaConfiguration
+    private function configuration(string $v3Secret = 'v3-secret', string $badge = 'visible', string $v3SiteKey = 'v3-site-key'): RecaptchaConfiguration
     {
         return new RecaptchaConfiguration(
             enabled: true,
-            v3SiteKey: 'v3-site-key',
+            v3SiteKey: $v3SiteKey,
             v3Secret: $v3Secret,
             v2SiteKey: 'v2-site-key',
             v2Secret: 'v2-secret',

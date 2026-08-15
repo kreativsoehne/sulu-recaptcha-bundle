@@ -185,6 +185,22 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
         $this->assertNoViolation();
     }
 
+    /**
+     * Without configured checkbox keys no widget can appear, so a submitted v2
+     * field must not take over the decision. It would be a dead end nobody
+     * could resolve.
+     */
+    public function testAnUnsolicitedCheckboxAnswerIsIgnoredWithoutV2Keys(): void
+    {
+        $this->config = self::configuration(v2SiteKey: '', v2Secret: '');
+        $this->useVerifier(new QueuedVerifier(Result::score(0.9, 'contact')));
+
+        $this->validator->validate(['v3' => 'token', 'v2' => 'untergeschoben'], new Recaptcha(action: 'contact'));
+
+        $this->assertNoViolation();
+        $this->assertSame('v3-secret', $this->verifier->calls[0]['secret']);
+    }
+
     public function testAnInactiveBundleChecksNothing(): void
     {
         $this->config = $this->configuration(enabled: false);

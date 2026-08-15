@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 – 15.08.2026
+
+- **Rechteprüfung im Backend-Endpunkt korrigiert.** Der Security Context kam aus dem Query-Parameter `webspace`, geschrieben wurde aber der Webspace aus der Adresse. Wer einen Zweig bearbeiten durfte, konnte damit die Schlüssel eines anderen ändern. Maßgeblich ist jetzt die Adresse.
+- Eine untergeschobene v2-Antwort wird ignoriert, solange keine v2-Schlüssel hinterlegt sind. Vorher führte sie an der Score-Prüfung vorbei in eine Sackgasse, die kein Widget auflösen konnte.
+- Abschnitt „Sicherheit" im README: warum die Domainprüfung bei Google eingeschaltet bleiben muss, was Fail-open voraussetzt und wo die Secrets liegen.
+
 ## 1.1.0 – 15.08.2026
 
 Geprüft in je einer frischen Installation von Sulu 2.6.25 (Symfony 6.4) und Sulu 3.0.8 (Symfony 7.4): Reiter, Speichern, Platzhalter für das Secret, Auflösung auf der Website und der Prüfbefehl.

@@ -78,10 +78,27 @@ final class RecaptchaSettingsController extends AbstractRestController implement
         return $this->handleView($this->view($this->represent($id, $settings), 200));
     }
 
+    /**
+     * The branch addressed by the route decides which permission is asked for,
+     * and only the list route falls back to the query parameter.
+     *
+     * Reading the query parameter here for every route would be a hole: the
+     * route decides what gets written, so someone with rights on one branch
+     * could name that branch in the query and write to another one.
+     */
     public function getSecurityContext(): string
     {
         $request = $this->requestStack->getCurrentRequest();
-        $webspaceKey = $request instanceof Request ? $request->query->get('webspace') : null;
+
+        if (!$request instanceof Request) {
+            return RecaptchaAdmin::securityContext('');
+        }
+
+        $webspaceKey = $request->attributes->get('id');
+
+        if (!\is_string($webspaceKey) || '' === $webspaceKey) {
+            $webspaceKey = $request->query->get('webspace');
+        }
 
         return RecaptchaAdmin::securityContext(\is_string($webspaceKey) ? $webspaceKey : '');
     }

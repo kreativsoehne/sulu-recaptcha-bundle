@@ -145,6 +145,24 @@ final class RecaptchaSettingsControllerTest extends TestCase
         $this->assertNull($this->stored->getThreshold());
     }
 
+    /**
+     * The route decides which branch is written, so the route has to decide
+     * which permission is asked for. Otherwise someone with rights on one
+     * branch could name that branch in the query and write to another.
+     */
+    public function testTheSecurityContextFollowsTheAddressedBranchAndNotTheQuery(): void
+    {
+        $request = $this->request(['webspace' => 'darf-ich']);
+        $request->attributes->set('id', 'darf-ich-nicht');
+
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+
+        $controller = new RecaptchaSettingsController(new JsonViewHandler(), $this->repository(), $requestStack);
+
+        $this->assertSame(RecaptchaAdmin::securityContext('darf-ich-nicht'), $controller->getSecurityContext());
+    }
+
     public function testTheSecurityContextFollowsTheWebsiteBranch(): void
     {
         $requestStack = new RequestStack();

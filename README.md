@@ -328,6 +328,32 @@ document.dispatchEvent(new CustomEvent('sulu-recaptcha:refresh'));
 | Sulu | 2.6, 3.0 |
 | reCAPTCHA | v3 und v2 (Checkbox). Kein Enterprise |
 
+## Sicherheit
+
+**Die Domainprüfung bei Google muss eingeschaltet bleiben.** Site-Keys stehen im
+Quelltext jeder Seite und sind damit öffentlich. Wer die Domainprüfung in der
+reCAPTCHA-Verwaltung abschaltet, kann den fremden Site-Key auf einer eigenen
+Seite einbinden, dort ein Token lösen und es beim Opfer einreichen: Googles
+`siteverify` würde es bestätigen. Die Prüfung ist bei neuen Schlüsseln
+standardmäßig an, und das Bundle prüft die von Google zurückgemeldete `hostname`
+bewusst nicht selbst nach: Eine zweite Prüfung im Projekt bricht regelmäßig bei
+Staging-Domains und mehreren Domains je Webspace, und sie ersetzt die Kontrolle
+bei Google nicht.
+
+**Die Berechtigung ist je Webspace.** Wer den Reiter eines Zweigs bearbeiten
+darf, kann die Schlüssel nur dieses Zweigs ändern. Maßgeblich ist der Zweig aus
+der Adresse, nicht der aus dem Query-Parameter.
+
+**Fail-open ist Absicht, keine Nachlässigkeit.** Blockiertes Skript, fehlende
+Einwilligung oder ein ausgefallenes Google lassen die Einsendung durch. Ohne
+Ratenbegrenzung im Projekt steht in diesen Fällen nichts dahinter. Wer das nicht
+will, setzt `on_missing_token: challenge` und nimmt in Kauf, dass Besucher ohne
+Einwilligung nicht mehr absenden können.
+
+**Secrets liegen in der Datenbank**, sobald sie im Backend gepflegt werden, und
+damit in jedem Abzug. Das Backend gibt sie nie zurück. Wer das nicht will, lässt
+die Backend-Felder leer und bleibt bei `.env.local`.
+
 ## Was das Bundle nicht tut
 
 - Keine Speicherung von Scores oder Nutzersignalen über den Prüfvorgang hinaus.
