@@ -14,10 +14,23 @@
     var TOKEN_MAX_AGE = 100000;
     var API_TIMEOUT = 5000;
     var INTERACTION_EVENTS = ['focusin', 'input', 'change', 'pointerdown'];
+    var BADGE_STYLE_ID = 'sulu-recaptcha-badge-style';
 
     var apiPromise = null;
 
-    function loadApi(siteKey) {
+    function hideBadge() {
+        if (document.getElementById(BADGE_STYLE_ID)) {
+            return;
+        }
+
+        var style = document.createElement('style');
+
+        style.id = BADGE_STYLE_ID;
+        style.textContent = '.grecaptcha-badge{visibility:hidden!important}';
+        document.head.appendChild(style);
+    }
+
+    function loadApi(siteKey, locale) {
         if (apiPromise) {
             return apiPromise;
         }
@@ -28,7 +41,8 @@
                 reject(new Error('reCAPTCHA konnte nicht rechtzeitig geladen werden.'));
             }, API_TIMEOUT);
 
-            script.src = API_URL + '?render=' + encodeURIComponent(siteKey || 'explicit');
+            script.src = API_URL + '?render=' + encodeURIComponent(siteKey || 'explicit')
+                + (locale ? '&hl=' + encodeURIComponent(locale) : '');
             script.async = true;
             script.defer = true;
 
@@ -93,16 +107,28 @@
         var action = container.getAttribute('data-action') || 'form';
         var mode = container.getAttribute('data-loading') || 'on_interaction';
         var consentEvent = container.getAttribute('data-consent-event') || 'sulu-recaptcha:consent';
+        var locale = container.getAttribute('data-locale') || '';
         var scoreInput = container.querySelector('[data-recaptcha-token="v3"]');
         var challengeInput = container.querySelector('[data-recaptcha-token="v2"]');
         var challenge = container.querySelector('[data-recaptcha-challenge]');
-        var hint = container.querySelector('[data-recaptcha-hint]');
+        var consentHint = container.querySelector('[data-recaptcha-hint="consent"]');
+        var unavailableHint = container.querySelector('[data-recaptcha-hint="unavailable"]');
 
         var allowed = mode !== 'on_consent' || window.suluRecaptchaConsent === true;
         var interacted = false;
         var challengeRendered = false;
         var resubmitting = false;
         var tokenTime = 0;
+
+        if (container.getAttribute('data-badge') === 'hidden') {
+            hideBadge();
+        }
+
+        function show(element, visible) {
+            if (element) {
+                element.hidden = !visible;
+            }
+        }
 
         function renderChallenge() {
             if (!challenge || challengeRendered || !allowed) {
@@ -117,7 +143,7 @@
 
             challengeRendered = true;
 
-            loadApi(siteKey).then(function (grecaptcha) {
+            loadApi(siteKey, locale).then(function (grecaptcha) {
                 grecaptcha.render(challenge, {
                     sitekey: challengeKey,
                     callback: function (token) {
@@ -136,9 +162,28 @@
                         }
                     }
                 });
+
+                focusChallenge();
             })['catch'](function () {
                 challengeRendered = false;
+
+                // Sonst stünde die Aufforderung da, ohne dass es etwas zu
+                // bestätigen gäbe. Eine Sackgasse ohne Erklärung.
+                show(unavailableHint, true);
+                focusChallenge();
             });
+        }
+
+        function focusChallenge() {
+            if (!challenge || typeof challenge.focus !== 'function') {
+                return;
+            }
+
+            challenge.focus({ preventScroll: true });
+
+            if (typeof challenge.scrollIntoView === 'function') {
+                challenge.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
         }
 
         function refreshToken() {
@@ -146,7 +191,7 @@
                 return Promise.resolve();
             }
 
-            return loadApi(siteKey).then(function (grecaptcha) {
+            return loadApi(siteKey, locale).then(function (grecaptcha) {
                 return grecaptcha.execute(siteKey, { action: action });
             }).then(function (token) {
                 scoreInput.value = token;
@@ -178,11 +223,7 @@
             }
 
             allowed = true;
-
-            if (hint) {
-                hint.hidden = true;
-            }
-
+            show(consentHint, false);
             renderChallenge();
 
             if (interacted) {
@@ -195,8 +236,9 @@
 
             // Ohne Einwilligung lässt sich die Checkbox nicht anzeigen. Wer
             // hier steht, braucht den Hinweis, warum nichts erscheint.
-            if (hint && challenge) {
-                hint.hidden = false;
+            if (challenge) {
+                show(consentHint, true);
+                focusChallenge();
             }
         }
 

@@ -30,6 +30,11 @@ final class RecaptchaExtension extends AbstractExtension
                 ['is_safe' => ['html']],
             ),
             new TwigFunction(
+                'sulu_recaptcha_notice',
+                [RecaptchaRuntime::class, 'notice'],
+                ['is_safe' => ['html']],
+            ),
+            new TwigFunction(
                 'sulu_recaptcha_active',
                 [RecaptchaRuntime::class, 'isActive'],
             ),

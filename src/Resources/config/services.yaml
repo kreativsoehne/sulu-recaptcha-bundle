@@ -15,6 +15,14 @@ services:
             $loading: '%sulu_recaptcha.loading%'
             $consentEvent: '%sulu_recaptcha.consent_event%'
             $onMissingToken: '%sulu_recaptcha.on_missing_token%'
+            $badge: '%sulu_recaptcha.badge%'
+
+    # Without the backend part the settings of the configuration files apply
+    # unchanged. services_admin.yaml replaces this alias.
+    KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider: ~
+
+    KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface:
+        alias: KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider
 
     KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier:
         arguments:
@@ -31,6 +39,8 @@ services:
         tags: ['validator.constraint_validator']
 
     KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType:
+        arguments:
+            $requestStack: '@?request_stack'
         tags: ['form.type']
 
     KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaExtension: ~
@@ -38,6 +48,7 @@ services:
     KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaRuntime:
         arguments:
             $packages: '@?assets.packages'
+            $translator: '@?translator'
         tags:
             - { name: twig.runtime }
             - { name: kernel.reset, method: reset }

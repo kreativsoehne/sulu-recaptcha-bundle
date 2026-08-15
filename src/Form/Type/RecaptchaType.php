@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Form\Type;
 
-use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -21,6 +21,8 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\OptionsResolver\Options;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\ConstraintViolationInterface;
@@ -36,7 +38,8 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
 final class RecaptchaType extends AbstractType
 {
     public function __construct(
-        private readonly RecaptchaConfiguration $config,
+        private readonly RecaptchaConfigurationProviderInterface $configurationProvider,
+        private readonly ?RequestStack $requestStack = null,
     ) {
     }
 
@@ -79,23 +82,37 @@ final class RecaptchaType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
-        $active = $this->config->isActive();
+        $config = $this->configurationProvider->current();
+        $active = $config->isActive();
         $action = $options['action'];
 
         $view->vars['recaptcha_active'] = $active;
         $view->vars['recaptcha_action'] = \is_string($action) ? $action : Recaptcha::DEFAULT_ACTION;
-        $view->vars['recaptcha_v3_site_key'] = $this->config->getV3SiteKey();
-        $view->vars['recaptcha_v2_site_key'] = $this->config->getV2SiteKey();
-        $view->vars['recaptcha_loading'] = $this->config->getLoading()->value;
-        $view->vars['recaptcha_consent_event'] = $this->config->getConsentEvent();
+        $view->vars['recaptcha_v3_site_key'] = $config->getV3SiteKey();
+        $view->vars['recaptcha_v2_site_key'] = $config->getV2SiteKey();
+        $view->vars['recaptcha_loading'] = $config->getLoading()->value;
+        $view->vars['recaptcha_consent_event'] = $config->getConsentEvent();
+        $view->vars['recaptcha_badge'] = $config->getBadge()->value;
+        $view->vars['recaptcha_locale'] = $this->locale();
         $view->vars['recaptcha_challenge'] = $active
-            && $this->config->hasChallenge()
+            && $config->hasChallenge()
             && $this->demandsChallenge($form);
     }
 
     public function getBlockPrefix(): string
     {
         return 'sulu_recaptcha';
+    }
+
+    /**
+     * The checkbox otherwise appears in whatever language Google guesses, which
+     * on a German page is regularly not German.
+     */
+    private function locale(): string
+    {
+        $request = $this->requestStack?->getCurrentRequest();
+
+        return $request instanceof Request ? \str_replace('_', '-', $request->getLocale()) : '';
     }
 
     /**

@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Validator;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\QueuedVerifier;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\Result;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
@@ -233,7 +234,7 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
 
     protected function createValidator(): RecaptchaValidator
     {
-        return new RecaptchaValidator($this->verifier, $this->config);
+        return new RecaptchaValidator($this->verifier, new StaticConfigurationProvider($this->config));
     }
 
     /**

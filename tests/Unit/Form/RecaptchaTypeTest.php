@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Form;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -119,7 +120,7 @@ final class RecaptchaTypeTest extends TestCase
     private function form(?RecaptchaConfiguration $config = null, array $options = []): FormInterface
     {
         $factory = Forms::createFormFactoryBuilder()
-            ->addExtension(new PreloadedExtension([new RecaptchaType($config ?? $this->configuration())], []))
+            ->addExtension(new PreloadedExtension([new RecaptchaType(new StaticConfigurationProvider($config ?? $this->configuration()))], []))
             ->getFormFactory();
 
         return $factory->create(RecaptchaType::class, null, $options);

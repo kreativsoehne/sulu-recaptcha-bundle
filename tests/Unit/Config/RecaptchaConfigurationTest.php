@@ -58,6 +58,29 @@ final class RecaptchaConfigurationTest extends TestCase
         $this->assertSame(MissingTokenBehaviour::Challenge, $config->getOnMissingToken());
     }
 
+    public function testOverridesReplaceOnlyWhatIsFilled(): void
+    {
+        $config = $this->configuration()->withOverrides(v3SiteKey: 'branch-site', v3Secret: '  ');
+
+        $this->assertSame('branch-site', $config->getV3SiteKey());
+        $this->assertSame('v3-secret', $config->getV3Secret());
+    }
+
+    public function testOverridesCanSwitchTheCheckOffButNotBackOn(): void
+    {
+        $this->assertFalse($this->configuration()->withOverrides(enabled: false)->isActive());
+        $this->assertFalse($this->configuration(enabled: false)->withOverrides()->isActive());
+    }
+
+    public function testOverridesKeepEverythingTheyDoNotTouch(): void
+    {
+        $config = $this->configuration(thresholds: ['contact' => 0.7])->withOverrides(v2SiteKey: 'branch-v2');
+
+        $this->assertEqualsWithDelta(0.7, $config->thresholdFor('contact'), \PHP_FLOAT_EPSILON);
+        $this->assertSame('sulu-recaptcha:consent', $config->getConsentEvent());
+        $this->assertSame('branch-v2', $config->getV2SiteKey());
+    }
+
     /**
      * @param array<string, float> $thresholds
      */

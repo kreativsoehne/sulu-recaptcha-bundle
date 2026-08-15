@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\DependencyInjection;
 
+use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -22,8 +23,8 @@ use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 final class SuluRecaptchaExtension extends Extension implements PrependExtensionInterface
 {
     /**
-     * Registers the form theme and an own log channel, so a project neither has
-     * to remember the theme nor dig the reCAPTCHA lines out of the main log.
+     * Registers form theme, log channel, entity mapping and backend metadata, so
+     * a project neither has to remember the theme nor repeat the mapping.
      */
     public function prepend(ContainerBuilder $container): void
     {
@@ -38,6 +39,38 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
                 'channels' => ['sulu_recaptcha'],
             ]);
         }
+
+        if ($container->hasExtension('doctrine')) {
+            $container->prependExtensionConfig('doctrine', [
+                'orm' => [
+                    'mappings' => [
+                        'SuluRecaptchaBundle' => [
+                            'is_bundle' => false,
+                            'type' => 'attribute',
+                            'dir' => \dirname(__DIR__) . '/Entity',
+                            'prefix' => 'KreativSoehne\\SuluRecaptchaBundle\\Entity',
+                            'alias' => 'SuluRecaptcha',
+                        ],
+                    ],
+                ],
+            ]);
+        }
+
+        if ($container->hasExtension('sulu_admin')) {
+            $container->prependExtensionConfig('sulu_admin', [
+                'forms' => [
+                    'directories' => [\dirname(__DIR__) . '/Resources/config/forms'],
+                ],
+                'resources' => [
+                    RecaptchaAdmin::RESOURCE_KEY => [
+                        'routes' => [
+                            'list' => 'sulu_recaptcha.cget_settings',
+                            'detail' => 'sulu_recaptcha.get_settings',
+                        ],
+                    ],
+                ],
+            ]);
+        }
     }
 
     /**
@@ -45,7 +78,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
      */
     public function load(array $configs, ContainerBuilder $container): void
     {
-        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, loading: string, consent_event: string, on_missing_token: string, verify_url: string, timeout: float} $config */
+        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, loading: string, consent_event: string, on_missing_token: string, badge: string, verify_url: string, timeout: float} $config */
         $config = $this->processConfiguration(new Configuration(), $configs);
 
         $container->setParameter('sulu_recaptcha.enabled', $config['enabled']);
@@ -58,11 +91,18 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         $container->setParameter('sulu_recaptcha.loading', $config['loading']);
         $container->setParameter('sulu_recaptcha.consent_event', $config['consent_event']);
         $container->setParameter('sulu_recaptcha.on_missing_token', $config['on_missing_token']);
+        $container->setParameter('sulu_recaptcha.badge', $config['badge']);
         $container->setParameter('sulu_recaptcha.verify_url', $config['verify_url']);
         $container->setParameter('sulu_recaptcha.timeout', $config['timeout']);
 
         $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__) . '/Resources/config'));
         $loader->load('services.yaml');
+
+        // The backend part only makes sense where Sulu and Doctrine are present.
+        // A plain Symfony application gets the rest and works.
+        if ($container->hasExtension('sulu_admin') && $container->hasExtension('doctrine')) {
+            $loader->load('services_admin.yaml');
+        }
     }
 
     public function getAlias(): string

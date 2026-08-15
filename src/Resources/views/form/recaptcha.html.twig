@@ -5,15 +5,21 @@
              data-action="{{ recaptcha_action }}"
              data-loading="{{ recaptcha_loading }}"
              data-consent-event="{{ recaptcha_consent_event }}"
+             data-badge="{{ recaptcha_badge }}"
+             data-locale="{{ recaptcha_locale }}"
              data-v3-site-key="{{ recaptcha_v3_site_key }}">
             {{- form_widget(form.v3) -}}
             {{- form_widget(form.v2) -}}
             {% if recaptcha_challenge %}
                 <div class="sulu-recaptcha__challenge"
                      data-recaptcha-challenge
-                     data-v2-site-key="{{ recaptcha_v2_site_key }}"></div>
-                <p class="sulu-recaptcha__hint" data-recaptcha-hint hidden>
+                     data-v2-site-key="{{ recaptcha_v2_site_key }}"
+                     tabindex="-1"></div>
+                <p class="sulu-recaptcha__hint" data-recaptcha-hint="consent" role="alert" hidden>
                     {{ 'Die Bestätigung braucht deine Einwilligung in den Datenschutz-Einstellungen.'|trans({}, 'sulu_recaptcha') }}
+                </p>
+                <p class="sulu-recaptcha__hint" data-recaptcha-hint="unavailable" role="alert" hidden>
+                    {{ 'Die Bestätigung lässt sich gerade nicht laden. Bitte versuche es später noch einmal oder melde dich telefonisch.'|trans({}, 'sulu_recaptcha') }}
                 </p>
             {% endif %}
         </div>

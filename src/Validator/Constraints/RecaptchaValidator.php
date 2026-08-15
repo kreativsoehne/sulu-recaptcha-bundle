@@ -15,6 +15,7 @@ namespace KreativSoehne\SuluRecaptchaBundle\Validator\Constraints;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface;
 use KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifierInterface;
 use KreativSoehne\SuluRecaptchaBundle\Verification\VerificationResult;
 use Psr\Log\LoggerInterface;
@@ -36,7 +37,7 @@ final class RecaptchaValidator extends ConstraintValidator
 
     public function __construct(
         private readonly RecaptchaVerifierInterface $verifier,
-        private readonly RecaptchaConfiguration $config,
+        private readonly RecaptchaConfigurationProviderInterface $configurationProvider,
         ?LoggerInterface $logger = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
@@ -48,28 +49,30 @@ final class RecaptchaValidator extends ConstraintValidator
             throw new UnexpectedTypeException($constraint, Recaptcha::class);
         }
 
-        if (!$this->config->isActive()) {
+        $config = $this->configurationProvider->current();
+
+        if (!$config->isActive()) {
             return;
         }
 
         $action = $constraint->action;
-        $threshold = $this->config->thresholdFor($action, $constraint->threshold);
+        $threshold = $config->thresholdFor($action, $constraint->threshold);
         $challengeToken = $this->token($value, 'v2');
         $scoreToken = $this->token($value, 'v3');
 
         if ('' !== $challengeToken) {
-            $this->validateChallenge($challengeToken, $action, $constraint);
+            $this->validateChallenge($config, $challengeToken, $action, $constraint);
 
             return;
         }
 
         if ('' === $scoreToken) {
-            $this->handleMissingToken($action, $constraint);
+            $this->handleMissingToken($config, $action, $constraint);
 
             return;
         }
 
-        $result = $this->verifier->verify($this->config->getV3Secret(), $scoreToken);
+        $result = $this->verifier->verify($config->getV3Secret(), $scoreToken);
 
         if ($result->unavailable) {
             $this->log('passed_unverifiable', $action, ['threshold' => $threshold, 'reason' => $result->unavailableReason]);
@@ -79,14 +82,14 @@ final class RecaptchaValidator extends ConstraintValidator
 
         if (!$result->success) {
             $this->logFailedToken($result, $action);
-            $this->demandChallenge($constraint, $action, ['score' => null, 'threshold' => $threshold]);
+            $this->demandChallenge($config, $constraint, $action, ['score' => null, 'threshold' => $threshold]);
 
             return;
         }
 
         if (null !== $result->action && $result->action !== $action) {
             $this->log('action_mismatch', $action, ['expected' => $action, 'received' => $result->action], 'warning');
-            $this->demandChallenge($constraint, $action, ['score' => $result->score, 'threshold' => $threshold]);
+            $this->demandChallenge($config, $constraint, $action, ['score' => $result->score, 'threshold' => $threshold]);
 
             return;
         }
@@ -99,16 +102,16 @@ final class RecaptchaValidator extends ConstraintValidator
             return;
         }
 
-        $this->demandChallenge($constraint, $action, ['score' => $score, 'threshold' => $threshold]);
+        $this->demandChallenge($config, $constraint, $action, ['score' => $score, 'threshold' => $threshold]);
     }
 
     /**
      * A v2 answer outranks everything: the visitor did the work by hand, so the
      * score of that submission no longer matters.
      */
-    private function validateChallenge(string $token, string $action, Recaptcha $constraint): void
+    private function validateChallenge(RecaptchaConfiguration $config, string $token, string $action, Recaptcha $constraint): void
     {
-        $result = $this->verifier->verify($this->config->getV2Secret(), $token);
+        $result = $this->verifier->verify($config->getV2Secret(), $token);
 
         if ($result->unavailable) {
             $this->log('challenge_passed_unverifiable', $action, ['reason' => $result->unavailableReason]);
@@ -134,9 +137,9 @@ final class RecaptchaValidator extends ConstraintValidator
      * degradation is the standard here, the rate limiting of the project carries
      * this case.
      */
-    private function handleMissingToken(string $action, Recaptcha $constraint): void
+    private function handleMissingToken(RecaptchaConfiguration $config, string $action, Recaptcha $constraint): void
     {
-        if (MissingTokenBehaviour::Challenge === $this->config->getOnMissingToken() && $this->config->hasChallenge()) {
+        if (MissingTokenBehaviour::Challenge === $config->getOnMissingToken() && $config->hasChallenge()) {
             $this->log('missing_token_challenge', $action, []);
 
             $this->context->buildViolation($constraint->challengeMessage)
@@ -155,9 +158,9 @@ final class RecaptchaValidator extends ConstraintValidator
      *
      * @param array<string, mixed> $context
      */
-    private function demandChallenge(Recaptcha $constraint, string $action, array $context): void
+    private function demandChallenge(RecaptchaConfiguration $config, Recaptcha $constraint, string $action, array $context): void
     {
-        if (!$this->config->hasChallenge()) {
+        if (!$config->hasChallenge()) {
             $this->log('passed_without_challenge_configured', $action, $context, 'warning');
 
             return;

@@ -1,0 +1,82 @@
+<?xml version="1.0" ?>
+<form xmlns="http://schemas.sulu.io/template/template"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://schemas.sulu.io/template/template http://schemas.sulu.io/template/form-1.0.xsd"
+>
+    <key>recaptcha_settings</key>
+
+    <properties>
+        <property name="enabled" type="checkbox">
+            <meta>
+                <title lang="de">reCAPTCHA für diesen Webspace aktiv</title>
+                <title lang="en">reCAPTCHA active for this webspace</title>
+                <info_text lang="de">Ausgeschaltet werden Formulare weiter angezeigt und Einsendungen ungeprüft durchgelassen.</info_text>
+                <info_text lang="en">When switched off, forms stay usable and submissions pass without a check.</info_text>
+            </meta>
+        </property>
+
+        <section name="v3_section">
+            <meta>
+                <title lang="de">reCAPTCHA v3 (Score)</title>
+                <title lang="en">reCAPTCHA v3 (score)</title>
+            </meta>
+            <properties>
+                <property name="v3SiteKey" type="text_line" colspan="6">
+                    <meta>
+                        <title lang="de">Site-Key</title>
+                        <title lang="en">Site key</title>
+                        <info_text lang="de">Öffentlicher Schlüssel, steht im Quelltext der Seite.</info_text>
+                        <info_text lang="en">Public key, ends up in the markup.</info_text>
+                    </meta>
+                </property>
+                <property name="v3Secret" type="text_line" colspan="6">
+                    <meta>
+                        <title lang="de">Secret</title>
+                        <title lang="en">Secret</title>
+                        <info_text lang="de">Wird nie zurückgeliefert. Feld leeren löscht den gespeicherten Wert.</info_text>
+                        <info_text lang="en">Never returned. Clearing the field deletes the stored value.</info_text>
+                    </meta>
+                </property>
+            </properties>
+        </section>
+
+        <section name="v2_section">
+            <meta>
+                <title lang="de">reCAPTCHA v2 (Checkbox für den Grenzfall)</title>
+                <title lang="en">reCAPTCHA v2 (checkbox for the borderline case)</title>
+            </meta>
+            <properties>
+                <property name="v2SiteKey" type="text_line" colspan="6">
+                    <meta>
+                        <title lang="de">Site-Key</title>
+                        <title lang="en">Site key</title>
+                        <info_text lang="de">Eigene Registrierung bei Google, nicht dieselbe wie v3.</info_text>
+                        <info_text lang="en">A separate registration at Google, not the same one as v3.</info_text>
+                    </meta>
+                </property>
+                <property name="v2Secret" type="text_line" colspan="6">
+                    <meta>
+                        <title lang="de">Secret</title>
+                        <title lang="en">Secret</title>
+                        <info_text lang="de">Wird nie zurückgeliefert. Feld leeren löscht den gespeicherten Wert.</info_text>
+                        <info_text lang="en">Never returned. Clearing the field deletes the stored value.</info_text>
+                    </meta>
+                </property>
+            </properties>
+        </section>
+
+        <property name="threshold" type="number" colspan="6">
+            <meta>
+                <title lang="de">Schwellwert</title>
+                <title lang="en">Threshold</title>
+                <info_text lang="de">Zwischen 0 und 1. Darunter erscheint die Checkbox. Leer lassen übernimmt den Wert aus der Konfiguration.</info_text>
+                <info_text lang="en">Between 0 and 1. Below it the checkbox appears. Leave empty to keep the configured value.</info_text>
+            </meta>
+            <params>
+                <param name="min" value="0"/>
+                <param name="max" value="1"/>
+                <param name="step" value="0.05"/>
+            </params>
+        </property>
+    </properties>
+</form>

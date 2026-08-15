@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 – 15.08.2026
+
+- **Schlüssel je Website-Zweig im Backend**: eigener Reiter am Webspace, an derselben Stelle wie die Analytics von Sulu, mit eigenem Security Context je Webspace. Gelesen wird Backend vor Konfigurationsdatei; jedes Feld wirkt für sich, leere Felder erben.
+- Secrets verlassen den Server auch dann nicht: Das Backend liefert nur einen Platzhalter fester Länge zurück. Platzhalter stehen lassen behält das Secret, Feld leeren löscht es.
+- Antwortet die Datenbank nicht, greifen die Konfigurationsdateien und die Seite bleibt online. Der Fehler steht im Log.
+- Neue Option `badge`. Mit `hidden` verschwindet das schwebende Google-Badge, und `sulu_recaptcha_notice()` liefert den Hinweis, den Google dann verlangt, samt Verweisen auf Datenschutzerklärung und Nutzungsbedingungen.
+- Neuer Befehl `sulu:recaptcha:check`. Prüft alle hinterlegten Secrets gegen Google, ohne dass ein gültiges Token nötig wäre.
+- Frontend: Lässt sich die Checkbox nicht laden, erscheint statt einer stummen Sackgasse ein Hinweis. Nach dem Grenzfall springt der Fokus auf die Checkbox, und beide Hinweise tragen `role="alert"`.
+- Die Checkbox erscheint in der Sprache der Seite statt in der, die Google rät.
+- Der Kern liest die Einstellungen jetzt über `RecaptchaConfigurationProviderInterface`, weil sie je nach Website-Zweig unterschiedlich ausfallen. Projekte ohne Sulu oder ohne Doctrine bekommen den Backend-Teil gar nicht erst und laufen unverändert weiter.
+
 ## 1.0.0 – 15.08.2026
 
 - Erste Fassung: reCAPTCHA v3 mit Rückfall auf die v2-Checkbox im Grenzbereich, statt einer harten Ablehnung.

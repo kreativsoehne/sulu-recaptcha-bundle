@@ -13,9 +13,18 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Functional;
 
+use Doctrine\Persistence\ManagerRegistry;
+use FOS\RestBundle\View\ViewHandlerInterface;
+use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
+use KreativSoehne\SuluRecaptchaBundle\Command\CheckCommand;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface;
+use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
+use KreativSoehne\SuluRecaptchaBundle\Config\WebspaceConfigurationProvider;
+use KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController;
 use KreativSoehne\SuluRecaptchaBundle\DependencyInjection\SuluRecaptchaExtension;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
+use KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository;
 use KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaExtension;
 use KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaRuntime;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\RecaptchaValidator;
@@ -25,9 +34,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Sulu\Bundle\AdminBundle\Admin\View\ViewBuilderFactoryInterface;
+use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
+use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -48,6 +61,7 @@ final class ContainerTest extends TestCase
         yield 'form type' => [RecaptchaType::class];
         yield 'twig extension' => [RecaptchaExtension::class];
         yield 'twig runtime' => [RecaptchaRuntime::class];
+        yield 'configuration provider' => [RecaptchaConfigurationProviderInterface::class];
     }
 
     /**
@@ -90,6 +104,55 @@ final class ContainerTest extends TestCase
         $this->assertSame('challenge', $config->getOnMissingToken()->value);
     }
 
+    public function testWithoutSuluAndDoctrineTheConfigurationFilesCarryEverything(): void
+    {
+        $container = $this->compile();
+
+        $this->assertInstanceOf(StaticConfigurationProvider::class, $container->get(RecaptchaConfigurationProviderInterface::class));
+        $this->assertFalse($container->has(RecaptchaSettingsController::class));
+    }
+
+    public function testTheBackendPartIsWiredWhereSuluAndDoctrineExist(): void
+    {
+        $container = $this->compile(withBackend: true);
+
+        $this->assertInstanceOf(WebspaceConfigurationProvider::class, $container->get(RecaptchaConfigurationProviderInterface::class));
+        $this->assertInstanceOf(RecaptchaSettingsController::class, $container->get(RecaptchaSettingsController::class));
+        $this->assertInstanceOf(RecaptchaAdmin::class, $container->get(RecaptchaAdmin::class));
+        $this->assertInstanceOf(CheckCommand::class, $container->get(CheckCommand::class));
+    }
+
+    public function testTheBadgeSettingReachesTheConfiguration(): void
+    {
+        $container = $this->compile([[
+            'v3' => ['site_key' => 'v3-site', 'secret' => 'v3-secret'],
+            'badge' => 'hidden',
+        ]]);
+
+        $config = $container->get(RecaptchaConfiguration::class);
+
+        $this->assertInstanceOf(RecaptchaConfiguration::class, $config);
+        $this->assertSame('hidden', $config->getBadge()->value);
+    }
+
+    public function testTheEntityMappingAndTheBackendMetadataArePrepended(): void
+    {
+        $container = new ContainerBuilder();
+        $container->registerExtension(new DummyExtension('doctrine'));
+        $container->registerExtension(new DummyExtension('sulu_admin'));
+
+        (new SuluRecaptchaExtension())->prepend($container);
+
+        $this->assertSame(
+            ['SuluRecaptchaBundle'],
+            \array_keys($this->section($this->section($container->getExtensionConfig('doctrine'), 'orm'), 'mappings', true)),
+        );
+        $this->assertSame(
+            [RecaptchaAdmin::RESOURCE_KEY],
+            \array_keys($this->section($container->getExtensionConfig('sulu_admin'), 'resources')),
+        );
+    }
+
     public function testTheFormThemeAndTheLogChannelArePrepended(): void
     {
         $container = new ContainerBuilder();
@@ -116,9 +179,28 @@ final class ContainerTest extends TestCase
     }
 
     /**
+     * Reads one section out of a prepended extension configuration, typed, so
+     * the assertions above do not work on mixed.
+     *
+     * @param array<mixed> $configs
+     *
+     * @return array<string, mixed>
+     */
+    private function section(array $configs, string $key, bool $nested = false): array
+    {
+        $first = $nested ? $configs : ($configs[0] ?? []);
+        $section = \is_array($first) ? ($first[$key] ?? []) : [];
+
+        /** @var array<string, mixed> $section */
+        $section = \is_array($section) ? $section : [];
+
+        return $section;
+    }
+
+    /**
      * @param array<mixed> $configs
      */
-    private function compile(array $configs = []): ContainerBuilder
+    private function compile(array $configs = [], bool $withBackend = false): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.environment', 'test');
@@ -129,8 +211,24 @@ final class ContainerTest extends TestCase
         $container->setAlias(HttpClientInterface::class, 'http_client');
         $container->setDefinition('logger', new Definition(NullLogger::class));
         $container->setAlias(LoggerInterface::class, 'logger');
+        $container->setDefinition('request_stack', new Definition(RequestStack::class));
+        $container->setAlias(RequestStack::class, 'request_stack');
+
+        if ($withBackend) {
+            $container->registerExtension(new DummyExtension('doctrine'));
+            $container->registerExtension(new DummyExtension('sulu_admin'));
+            $container->setDefinition('fos_rest.view_handler', (new Definition(ViewHandlerInterface::class))->setSynthetic(true));
+            $container->setAlias(ViewHandlerInterface::class, 'fos_rest.view_handler');
+        }
 
         (new SuluRecaptchaExtension())->load($configs, $container);
+
+        if ($withBackend) {
+            // Sulu and Doctrine bring these along; a container test does not.
+            foreach ([ManagerRegistry::class, RecaptchaSettingsRepository::class, ViewBuilderFactoryInterface::class, WebspaceManagerInterface::class, SecurityCheckerInterface::class] as $syntheticClass) {
+                $container->setDefinition($syntheticClass, (new Definition($syntheticClass))->setSynthetic(true));
+            }
+        }
 
         // Definitions are private by default; make them reachable for the assertions.
         foreach (\array_keys($container->getDefinitions()) as $id) {
@@ -142,6 +240,14 @@ final class ContainerTest extends TestCase
         }
 
         $container->compile();
+
+        if ($withBackend) {
+            $container->set('fos_rest.view_handler', $this->createStub(ViewHandlerInterface::class));
+
+            foreach ([ManagerRegistry::class, RecaptchaSettingsRepository::class, ViewBuilderFactoryInterface::class, WebspaceManagerInterface::class, SecurityCheckerInterface::class] as $syntheticClass) {
+                $container->set($syntheticClass, $this->createStub($syntheticClass));
+            }
+        }
 
         return $container;
     }

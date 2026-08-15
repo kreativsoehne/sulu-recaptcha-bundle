@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Functional;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\QueuedVerifier;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\Result;
@@ -106,12 +107,12 @@ final class FallbackFlowTest extends TestCase
         );
 
         $validator = Validation::createValidatorBuilder()
-            ->setConstraintValidatorFactory($this->validatorFactory(new RecaptchaValidator($verifier, $config)))
+            ->setConstraintValidatorFactory($this->validatorFactory(new RecaptchaValidator($verifier, new StaticConfigurationProvider($config))))
             ->getValidator();
 
         $factory = Forms::createFormFactoryBuilder()
             ->addExtension(new ValidatorExtension($validator))
-            ->addExtension(new PreloadedExtension([new RecaptchaType($config)], []))
+            ->addExtension(new PreloadedExtension([new RecaptchaType(new StaticConfigurationProvider($config))], []))
             ->getFormFactory();
 
         return $factory->createBuilder(FormType::class, null, ['data' => ['email' => '']])

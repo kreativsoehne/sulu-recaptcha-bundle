@@ -1,0 +1,32 @@
+# Everything that needs Sulu and a database: the keys maintained per website
+# branch in the backend.
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository: ~
+
+    KreativSoehne\SuluRecaptchaBundle\Webspace\CurrentWebspaceResolver:
+        arguments:
+            $requestAnalyzer: '@?sulu_core.webspace.request_analyzer'
+
+    KreativSoehne\SuluRecaptchaBundle\Config\WebspaceConfigurationProvider:
+        arguments:
+            $logger: '@?monolog.logger.sulu_recaptcha'
+        tags:
+            - { name: kernel.reset, method: reset }
+
+    KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface:
+        alias: KreativSoehne\SuluRecaptchaBundle\Config\WebspaceConfigurationProvider
+
+    KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin:
+        tags: ['sulu.admin']
+
+    KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController:
+        public: true
+        arguments:
+            $viewHandler: '@fos_rest.view_handler'
+        tags: ['controller.service_arguments']
+
+    KreativSoehne\SuluRecaptchaBundle\Command\CheckCommand: ~

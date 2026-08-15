@@ -31,6 +31,22 @@ Das Ladeskript in das öffentliche Verzeichnis kopieren:
 bin/console assets:install
 ```
 
+Datenbanktabelle für die Schlüssel je Webspace anlegen:
+
+```bash
+bin/console doctrine:schema:update --force
+# oder per Migration:
+bin/console doctrine:migrations:diff && bin/console doctrine:migrations:migrate
+```
+
+Route für das Backend einbinden (`config/routes_admin.yaml` in Sulu 2.6,
+`config/routes/sulu_admin.yaml` in Sulu 3):
+
+```yaml
+sulu_recaptcha:
+    resource: '@SuluRecaptchaBundle/Resources/config/routing_admin.yaml'
+```
+
 Das Form-Theme registriert sich selbst, ebenso ein Log-Kanal `sulu_recaptcha`. Wer das Theme lieber selbst führt, findet es unter `@SuluRecaptcha/form/recaptcha.html.twig`.
 
 ## Schlüssel bei Google anlegen
@@ -79,8 +95,40 @@ Alle Optionen:
 | `loading` | `on_interaction` | `on_interaction` oder `on_consent`, siehe „Rechtlicher Rahmen" |
 | `consent_event` | `sulu-recaptcha:consent` | Name des DOM-Ereignisses, das die Einwilligung meldet |
 | `on_missing_token` | `pass` | `pass` lässt Einsendungen ohne Token durch, `challenge` verlangt die Checkbox |
+| `badge` | `visible` | `hidden` blendet das Google-Badge aus, siehe „Der Pflichthinweis von Google" |
 | `verify_url` | `https://www.google.com/recaptcha/api/siteverify` | Endpunkt der serverseitigen Prüfung |
 | `timeout` | `5.0` | Hartes Timeout in Sekunden. Länger gilt als nicht erreichbar |
+
+## Schlüssel je Website-Zweig im Backend
+
+Wer die Schlüssel nicht über ein Deployment pflegen will, findet sie im Backend:
+**Webspace auswählen, Reiter „reCAPTCHA"**, an derselben Stelle wie die Analytics
+von Sulu. Der Reiter erscheint nur für Nutzer mit der entsprechenden
+Berechtigung; sie wird je Webspace vergeben.
+
+Gelesen wird in dieser Reihenfolge:
+
+1. Der Wert aus dem Backend für den Webspace des Requests
+2. Der Wert aus den Konfigurationsdateien
+3. Nichts davon: Das Bundle ist inaktiv und lässt jede Einsendung durch
+
+Jedes Feld wirkt für sich. Ein Zweig kann also allein die Schlüssel setzen und
+Schwellwerte, Ladeverhalten und Badge-Einstellung aus der Konfiguration erben.
+Der Schalter „reCAPTCHA für diesen Webspace aktiv" schaltet die Prüfung für einen
+Zweig ab, ohne die Schlüssel zu löschen.
+
+**Zu den Secrets:** Sie stehen damit in der Datenbank, also auch in jedem
+Datenbankabzug. Das Backend liefert sie nie zurück, das Formular zeigt nur einen
+Platzhalter fester Länge. Wer den Platzhalter stehen lässt, behält das
+gespeicherte Secret; wer das Feld leert, löscht es; wer etwas anderes einträgt,
+ersetzt es. Wem das zu weit geht, lässt die Backend-Felder leer und pflegt die
+Secrets weiter in der `.env.local`: Die Konfiguration greift dann unverändert.
+
+Antwortet die Datenbank nicht, etwa weil die Migration noch fehlt, greifen die
+Konfigurationsdateien und die Seite bleibt online. Der Fehler steht im Log.
+
+Ein Projekt ohne Sulu oder ohne Doctrine bekommt diesen Teil gar nicht erst; der
+Rest funktioniert unverändert.
 
 ## Ein Formular schützen
 
@@ -129,6 +177,20 @@ Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer �
 | Kein v2-Schlüsselpaar hinterlegt | geht durch, mit Warnung im Log |
 | `enabled: false` oder kein v3-Schlüsselpaar | geht durch, ohne jede Prüfung |
 
+Sichtbar wird für den Besucher nur, was ihn betrifft:
+
+| Fall | Was er sieht |
+| --- | --- |
+| Score unter dem Schwellwert | Meldung plus Checkbox, alle Eingaben bleiben stehen. Der Fokus springt auf die Checkbox |
+| Checkbox falsch oder abgelaufen | Meldung plus Checkbox |
+| Checkbox lässt sich nicht laden | Hinweis, dass die Bestätigung gerade nicht geht, samt Verweis auf den telefonischen Weg |
+| `on_consent` ohne Einwilligung | Hinweis auf die Datenschutz-Einstellungen |
+| Alles andere | nichts, die Einsendung geht durch |
+
+Die drei Hinweise sind übersetzbar (Domäne `sulu_recaptcha`), tragen `role="alert"`
+und werden damit auch von Screenreadern angesagt. Die Checkbox erscheint in der
+Sprache der Seite, nicht in der, die Google rät.
+
 Der Rückfall braucht keine zweite Runde Serverlogik: Reicht der Score nicht, entsteht eine Constraint-Verletzung mit eigenem Fehlercode. Symfony rendert das Formular daraufhin erneut, und der Form-Typ erkennt den Code und rendert diesmal das Checkbox-Widget dazu. Die übrigen Eingaben bleiben erhalten.
 
 ## Rechtlicher Rahmen
@@ -153,6 +215,36 @@ Ohne Einwilligung passiert nichts: Kein Skript, kein Token, und die Einsendung g
 
 Die Besucher-IP wird bewusst **nicht** an Google mitgesendet. Sie ist dort optional und würde für einen geringen Gewinn an Score-Genauigkeit ein weiteres personenbezogenes Datum übergeben.
 
+## Der Pflichthinweis von Google
+
+reCAPTCHA v3 blendet unten rechts ein schwebendes Badge ein. Googles Bedingungen
+verlangen entweder dieses Badge oder stattdessen einen sichtbaren Hinweis mit
+Verweis auf Datenschutzerklärung und Nutzungsbedingungen von Google.
+
+Standard ist `badge: visible`, damit ist die Bedingung von allein erfüllt. Wer
+das Badge weghaben will, stellt um und setzt den Hinweis selbst:
+
+```yaml
+sulu_recaptcha:
+    badge: hidden
+```
+
+```twig
+{# gibt bei "hidden" den geforderten Satz mit beiden Links aus, sonst nichts #}
+<p class="form__legal">{{ sulu_recaptcha_notice() }}</p>
+
+{# mit true auch neben sichtbarem Badge, etwa in der Datenschutzerklärung #}
+{{ sulu_recaptcha_notice(true) }}
+```
+
+Das Badge per CSS auszublenden, ohne diesen Hinweis zu setzen, verstößt gegen die
+Bedingungen. Das passiert erfahrungsgemäß im Gestaltungsdurchgang, ohne dass es
+jemand merkt.
+
+Noch ein Nebeneffekt des späten Ladens: Das Badge erscheint erst nach der ersten
+Interaktion mit dem Formular und springt dann in die Seite. Wen das stört, stellt
+auf `hidden` um und setzt den Hinweis in die Nähe des Absendeknopfes.
+
 ## Den Schwellwert einstellen
 
 Jede Prüfung schreibt eine Zeile in den Kanal `sulu_recaptcha`: Ausgang, Action, Score und Schwellwert. Ohne IP, ohne Nutzerkennung, ohne dauerhafte Speicherung des Scores.
@@ -174,6 +266,20 @@ Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challe
 
 `secret_rejected` steht auf `error` und meint fast immer ein vertauschtes oder falsch kopiertes Secret.
 
+## Schlüssel prüfen
+
+```bash
+bin/console sulu:recaptcha:check
+```
+
+Prüft die Konfigurationsdateien und jeden im Backend gepflegten Webspace. Der
+Befehl schickt je Schlüsselpaar ein absichtlich ungültiges Token an Google:
+Antwortet Google mit `invalid-input-response`, stimmt das Secret und nur das
+Token war Unsinn. Kommt `invalid-input-secret`, ist das Secret falsch.
+
+Damit fällt ein vertipptes Secret vor dem Livegang auf und nicht erst im Log der
+ausgebliebenen Kontaktanfragen.
+
 ## Testen ohne echte Schlüssel
 
 Google veröffentlicht ein Testschlüsselpaar, das **nur für die v2-Checkbox** existiert und immer besteht:
@@ -187,7 +293,9 @@ Für v3 gibt es keine offiziellen Testschlüssel. Der v3-Pfad und die Grenzberei
 
 ## Sulu 2.6 und Sulu 3
 
-Der Kern ist reines Symfony und funktioniert in jedem Symfony-Formular. „Sulu" im Namen heißt: getestet und dokumentiert für den Website-Kontext beider Versionen. Es gibt keine Sulu-spezifischen Klassen, keine Datenbanktabellen und keine Backend-Oberfläche, und deshalb auch keine getrennten Bundle-Versionen für Sulu 2.6 und Sulu 3.
+Der Prüfkern ist reines Symfony und funktioniert in jedem Symfony-Formular. Sulu-spezifisch ist allein der Backend-Teil: der Reiter am Webspace und die Auflösung des Website-Zweigs. Er wird nur geladen, wo Sulu und Doctrine vorhanden sind, sonst greifen die Konfigurationsdateien.
+
+Getrennte Bundle-Versionen für Sulu 2.6 und Sulu 3 braucht es nicht. Die Admin-API ist in beiden Versionen dieselbe; der einzige Unterschied, der Namensraum von `PageAdmin`, wird umgangen, indem der Reiter am Namen des Views hängt statt an der Klasse.
 
 Eine Anbindung an `sulu/form-bundle` ist bewusst nicht gebaut. Wird sie in einem Projekt gebraucht, kommt sie dazu.
 

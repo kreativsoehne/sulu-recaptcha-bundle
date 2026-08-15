@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Functional;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
+use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
 use KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaExtension;
 use KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaRuntime;
@@ -55,6 +56,14 @@ final class FormThemeTest extends TestCase
         $this->assertStringContainsString('type="hidden"', $html);
     }
 
+    public function testTheBadgeSettingAndTheLocaleReachTheScript(): void
+    {
+        $html = $this->render($this->form($this->configuration(badge: 'hidden')));
+
+        $this->assertStringContainsString('data-badge="hidden"', $html);
+        $this->assertStringContainsString('data-locale=', $html);
+    }
+
     public function testTheSecretNeverReachesTheMarkup(): void
     {
         $html = $this->render($this->form());
@@ -82,7 +91,10 @@ final class FormThemeTest extends TestCase
 
         $this->assertStringContainsString('data-recaptcha-challenge', $html);
         $this->assertStringContainsString('data-v2-site-key="v2-site-key"', $html);
-        $this->assertStringContainsString('data-recaptcha-hint', $html);
+        $this->assertStringContainsString('data-recaptcha-hint="consent"', $html);
+        $this->assertStringContainsString('data-recaptcha-hint="unavailable"', $html);
+        $this->assertStringContainsString('role="alert"', $html);
+        $this->assertStringContainsString('tabindex="-1"', $html);
     }
 
     public function testAnInactiveBundleRendersNothingAtAll(): void
@@ -100,7 +112,7 @@ final class FormThemeTest extends TestCase
         $this->config = $config ?? $this->configuration();
 
         $factory = Forms::createFormFactoryBuilder()
-            ->addExtension(new PreloadedExtension([new RecaptchaType($this->config)], []))
+            ->addExtension(new PreloadedExtension([new RecaptchaType(new StaticConfigurationProvider($this->config))], []))
             ->getFormFactory();
 
         return $factory->createNamed('captcha', RecaptchaType::class, null, $options);
@@ -121,13 +133,13 @@ final class FormThemeTest extends TestCase
 
         $twig->addRuntimeLoader(new FactoryRuntimeLoader([
             FormRenderer::class => static fn (): FormRenderer => $renderer,
-            RecaptchaRuntime::class => fn (): RecaptchaRuntime => new RecaptchaRuntime($this->config),
+            RecaptchaRuntime::class => fn (): RecaptchaRuntime => new RecaptchaRuntime(new StaticConfigurationProvider($this->config)),
         ]));
 
         return $renderer->searchAndRenderBlock($form->createView(), 'widget');
     }
 
-    private function configuration(string $v3Secret = 'v3-secret'): RecaptchaConfiguration
+    private function configuration(string $v3Secret = 'v3-secret', string $badge = 'visible'): RecaptchaConfiguration
     {
         return new RecaptchaConfiguration(
             enabled: true,
@@ -140,6 +152,7 @@ final class FormThemeTest extends TestCase
             loading: 'on_interaction',
             consentEvent: 'sulu-recaptcha:consent',
             onMissingToken: 'pass',
+            badge: $badge,
         );
     }
 }

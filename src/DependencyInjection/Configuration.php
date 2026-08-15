@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\DependencyInjection;
 
+use KreativSoehne\SuluRecaptchaBundle\Config\BadgeVisibility;
 use KreativSoehne\SuluRecaptchaBundle\Config\LoadingMode;
 use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier;
@@ -64,6 +65,11 @@ final class Configuration implements ConfigurationInterface
                     ->values(\array_column(MissingTokenBehaviour::cases(), 'value'))
                     ->defaultValue(MissingTokenBehaviour::Pass->value)
                     ->info('What happens without a token: "pass" lets through, "challenge" asks for the checkbox.')
+                ->end()
+                ->enumNode('badge')
+                    ->values(\array_column(BadgeVisibility::cases(), 'value'))
+                    ->defaultValue(BadgeVisibility::DEFAULT_VALUE)
+                    ->info('"hidden" removes the floating badge. Google then requires the notice from sulu_recaptcha_notice().')
                 ->end()
                 ->scalarNode('verify_url')
                     ->defaultValue(RecaptchaVerifier::DEFAULT_VERIFY_URL)
