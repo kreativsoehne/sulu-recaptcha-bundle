@@ -41,7 +41,7 @@ final class JsonViewHandler implements ViewHandlerInterface
 
         if ($data instanceof CollectionRepresentation) {
             // The HAL shape the serializer of the project produces.
-            $data = ['_embedded' => [$data->getRel() => \array_values((array) $data->getData())]];
+            $data = ['_embedded' => [$data->getRel() => \array_values($data->getData())]];
         }
 
         return new JsonResponse($data, $view->getStatusCode() ?? 200);

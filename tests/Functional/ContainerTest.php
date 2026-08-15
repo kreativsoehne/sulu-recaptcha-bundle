@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Functional;
 
+use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Doctrine\Persistence\ManagerRegistry;
 use FOS\RestBundle\View\ViewHandlerInterface;
 use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Sulu\Bundle\AdminBundle\Admin\View\ViewBuilderFactoryInterface;
+use Sulu\Bundle\AdminBundle\SuluAdminBundle;
 use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
 use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -220,8 +222,8 @@ final class ContainerTest extends TestCase
             // The way a real kernel reports it. hasExtension() is unusable in
             // load(), see the comment in the extension.
             $container->setParameter('kernel.bundles', [
-                'SuluAdminBundle' => 'Sulu\\Bundle\\AdminBundle\\SuluAdminBundle',
-                'DoctrineBundle' => 'Doctrine\\Bundle\\DoctrineBundle\\DoctrineBundle',
+                'SuluAdminBundle' => SuluAdminBundle::class,
+                'DoctrineBundle' => DoctrineBundle::class,
             ]);
             $container->setDefinition('fos_rest.view_handler', (new Definition(ViewHandlerInterface::class))->setSynthetic(true));
             $container->setAlias(ViewHandlerInterface::class, 'fos_rest.view_handler');

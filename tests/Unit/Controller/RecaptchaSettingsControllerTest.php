@@ -49,13 +49,18 @@ final class RecaptchaSettingsControllerTest extends TestCase
     {
         $data = $this->json($this->controller()->cgetAction($this->request(['webspace' => 'shop'])));
 
-        $this->assertIsArray($data['_embedded']);
-        $rows = $data['_embedded']['recaptcha_settings'];
+        $embedded = $data['_embedded'];
+        $this->assertIsArray($embedded);
+
+        $rows = $embedded['recaptcha_settings'];
         $this->assertIsArray($rows);
         $this->assertCount(1, $rows);
-        $this->assertSame('shop', $rows[0]['id']);
-        $this->assertFalse($rows[0]['v3Configured']);
-        $this->assertNull($rows[0]['v3Secret']);
+
+        $row = $rows[0];
+        $this->assertIsArray($row);
+        $this->assertSame('shop', $row['id']);
+        $this->assertFalse($row['v3Configured']);
+        $this->assertNull($row['v3Secret']);
     }
 
     public function testTheRowReportsWhenBothKeyPairsAreComplete(): void

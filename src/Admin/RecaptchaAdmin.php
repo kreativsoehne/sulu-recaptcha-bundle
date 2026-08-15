@@ -19,7 +19,6 @@ use Sulu\Bundle\AdminBundle\Admin\View\ViewCollection;
 use Sulu\Component\Security\Authorization\PermissionTypes;
 use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
 use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
-use Sulu\Component\Webspace\Webspace;
 
 /**
  * Hangs a tab on every website branch, next to the analytics of Sulu itself.
@@ -66,10 +65,10 @@ final class RecaptchaAdmin extends Admin
 
         $viewCollection->add(
             $this->viewBuilderFactory
-                ->createFormOverlayListViewBuilder(static::SETTINGS_VIEW, '/recaptcha')
-                ->setResourceKey(static::RESOURCE_KEY)
-                ->setListKey(static::LIST_KEY)
-                ->setFormKey(static::FORM_KEY)
+                ->createFormOverlayListViewBuilder(self::SETTINGS_VIEW, '/recaptcha')
+                ->setResourceKey(self::RESOURCE_KEY)
+                ->setListKey(self::LIST_KEY)
+                ->setFormKey(self::FORM_KEY)
                 ->addListAdapters(['table'])
                 ->addAdapterOptions(['table' => ['skin' => 'light']])
                 ->addRouterAttributesToListRequest(['webspace'])
@@ -78,7 +77,7 @@ final class RecaptchaAdmin extends Admin
                 ->disableSelection()
                 ->setTabTitle('sulu_recaptcha.title')
                 ->setTabOrder(3072)
-                ->setParent(static::WEBSPACE_TABS_VIEW)
+                ->setParent(self::WEBSPACE_TABS_VIEW)
                 ->addRerenderAttribute('webspace'),
         );
     }
@@ -88,9 +87,7 @@ final class RecaptchaAdmin extends Admin
         $contexts = [];
 
         foreach ($this->webspaceManager->getWebspaceCollection() as $webspace) {
-            if ($webspace instanceof Webspace) {
-                $contexts[self::securityContext($webspace->getKey())] = $this->permissions();
-            }
+            $contexts[self::securityContext($webspace->getKey())] = $this->permissions();
         }
 
         return [
@@ -119,8 +116,7 @@ final class RecaptchaAdmin extends Admin
     private function hasPermissionForAnyWebspace(): bool
     {
         foreach ($this->webspaceManager->getWebspaceCollection() as $webspace) {
-            if ($webspace instanceof Webspace
-                && $this->securityChecker->hasPermission(self::securityContext($webspace->getKey()), PermissionTypes::EDIT)
+            if ($this->securityChecker->hasPermission(self::securityContext($webspace->getKey()), PermissionTypes::EDIT)
             ) {
                 return true;
             }

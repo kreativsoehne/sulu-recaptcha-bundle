@@ -81,7 +81,7 @@ final class RecaptchaSettingsController extends AbstractRestController implement
     public function getSecurityContext(): string
     {
         $request = $this->requestStack->getCurrentRequest();
-        $webspaceKey = null !== $request ? $request->query->get('webspace') : null;
+        $webspaceKey = $request instanceof Request ? $request->query->get('webspace') : null;
 
         return RecaptchaAdmin::securityContext(\is_string($webspaceKey) ? $webspaceKey : '');
     }
