@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Functional;
 
+use KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
@@ -91,6 +92,54 @@ final class FormThemeTest extends TestCase
         $this->assertStringContainsString('<script defer src="/bundles/sulurecaptcha/recaptcha.js"></script>', $html);
     }
 
+    public function testWithConsentmanagerTheLoaderScriptWaitsForItsRelease(): void
+    {
+        $html = $this->render($this->form($this->configuration(
+            loading: 'on_consent',
+            consentManager: new ConsentManagerSettings(enabled: true),
+        )));
+
+        $this->assertStringContainsString('class="cmplazyload"', $html);
+        $this->assertStringContainsString('data-cmp-vendor="s1409"', $html);
+        $this->assertStringContainsString('data-cmp-src="/bundles/sulurecaptcha/recaptcha.js"', $html);
+        $this->assertStringNotContainsString('<script defer', $html);
+
+        // consentmanager has already asked. A second gate inside the script
+        // would wait for an event it never fires.
+        $this->assertStringContainsString('data-loading="on_interaction"', $html);
+    }
+
+    public function testWhereConsentIsRequiredTheFormAsksForItItself(): void
+    {
+        $html = $this->render($this->form($this->configuration(
+            consentManager: new ConsentManagerSettings(enabled: true),
+            onMissingToken: 'reject',
+        )));
+
+        $this->assertStringContainsString('data-recaptcha-consent', $html);
+        $this->assertStringContainsString('data-recaptcha-consent-open', $html);
+        $this->assertStringContainsString('type="button"', $html);
+        $this->assertStringContainsString('consent.js', $html);
+
+        // Eingeblendet wird der Block erst, wenn feststeht, dass reCAPTCHA
+        // nicht laeuft. Sonst blitzte er bei jedem Aufruf kurz auf.
+        $this->assertStringContainsString('hidden', $html);
+    }
+
+    /**
+     * With "pass" a visitor who declined can submit as before. Asking for
+     * consent would promise something that is not true.
+     */
+    public function testWhereAMissingTokenPassesNoConsentBlockAppears(): void
+    {
+        $html = $this->render($this->form($this->configuration(
+            consentManager: new ConsentManagerSettings(enabled: true),
+        )));
+
+        $this->assertStringNotContainsString('data-recaptcha-consent', $html);
+        $this->assertStringNotContainsString('consent.js', $html);
+    }
+
     public function testTheCheckboxAppearsOnlyAfterTheBorderlineCase(): void
     {
         $this->assertStringNotContainsString('data-recaptcha-challenge', $this->render($this->form()));
@@ -151,8 +200,14 @@ final class FormThemeTest extends TestCase
         return $renderer->searchAndRenderBlock($form->createView(), 'widget');
     }
 
-    private function configuration(string $v3Secret = 'v3-secret', string $badge = 'visible', string $v3SiteKey = 'v3-site-key'): RecaptchaConfiguration
-    {
+    private function configuration(
+        string $v3Secret = 'v3-secret',
+        string $badge = 'visible',
+        string $v3SiteKey = 'v3-site-key',
+        string $loading = 'on_interaction',
+        ?ConsentManagerSettings $consentManager = null,
+        string $onMissingToken = 'pass',
+    ): RecaptchaConfiguration {
         return new RecaptchaConfiguration(
             enabled: true,
             v3SiteKey: $v3SiteKey,
@@ -161,10 +216,11 @@ final class FormThemeTest extends TestCase
             v2Secret: 'v2-secret',
             defaultThreshold: 0.5,
             thresholds: [],
-            loading: 'on_interaction',
+            loading: $loading,
             consentEvent: 'sulu-recaptcha:consent',
-            onMissingToken: 'pass',
+            onMissingToken: $onMissingToken,
             badge: $badge,
+            consentManager: $consentManager,
         );
     }
 }

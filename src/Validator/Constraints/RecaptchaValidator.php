@@ -78,7 +78,7 @@ final class RecaptchaValidator extends ConstraintValidator
         $result = $this->verifier->verify($config->getV3Secret(), $scoreToken);
 
         if ($result->unavailable) {
-            $this->log('passed_unverifiable', $action, ['threshold' => $threshold, 'reason' => $result->unavailableReason]);
+            $this->handleUnverifiable($config, $constraint, 'unverifiable', $action, ['threshold' => $threshold, 'reason' => $result->unavailableReason]);
 
             return;
         }
@@ -117,7 +117,7 @@ final class RecaptchaValidator extends ConstraintValidator
         $result = $this->verifier->verify($config->getV2Secret(), $token);
 
         if ($result->unavailable) {
-            $this->log('challenge_passed_unverifiable', $action, ['reason' => $result->unavailableReason]);
+            $this->handleUnverifiable($config, $constraint, 'challenge_unverifiable', $action, ['reason' => $result->unavailableReason]);
 
             return;
         }
@@ -138,10 +138,20 @@ final class RecaptchaValidator extends ConstraintValidator
     /**
      * No token at all: script blocked, offline, or consent declined. Graceful
      * degradation is the standard here, the rate limiting of the project carries
-     * this case.
+     * this case. A project that wants the opposite says so with "reject".
      */
     private function handleMissingToken(RecaptchaConfiguration $config, string $action, Recaptcha $constraint): void
     {
+        if (MissingTokenBehaviour::Reject === $config->getOnMissingToken()) {
+            $this->log('missing_token_rejected', $action, [], 'notice');
+
+            $this->context->buildViolation($constraint->consentRequiredMessage)
+                ->setCode(Recaptcha::CONSENT_REQUIRED_ERROR)
+                ->addViolation();
+
+            return;
+        }
+
         if (MissingTokenBehaviour::Challenge === $config->getOnMissingToken() && $config->hasChallenge()) {
             $this->log('missing_token_challenge', $action, []);
 
@@ -156,6 +166,31 @@ final class RecaptchaValidator extends ConstraintValidator
     }
 
     /**
+     * Google could not be asked. The standard lets that through, because an
+     * outage at Google must not take a contact form down with it.
+     *
+     * With "reject" it goes the other way: a project that submits nothing
+     * unchecked cannot have a mode in which an outage opens the door. The price
+     * is the one it chose, and the log line names the reason.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function handleUnverifiable(RecaptchaConfiguration $config, Recaptcha $constraint, string $outcome, string $action, array $context): void
+    {
+        if (MissingTokenBehaviour::Reject !== $config->getOnMissingToken()) {
+            $this->log('passed_' . $outcome, $action, $context);
+
+            return;
+        }
+
+        $this->log('rejected_' . $outcome, $action, $context, 'warning');
+
+        $this->context->buildViolation($constraint->unverifiableMessage)
+            ->setCode(Recaptcha::UNVERIFIABLE_ERROR)
+            ->addViolation();
+    }
+
+    /**
      * The borderline case. Without a configured v2 key pair there is nothing to
      * escalate to, and a hard rejection is exactly what this bundle avoids.
      *
@@ -164,6 +199,16 @@ final class RecaptchaValidator extends ConstraintValidator
     private function demandChallenge(RecaptchaConfiguration $config, Recaptcha $constraint, string $action, array $context): void
     {
         if (!$config->hasChallenge()) {
+            if (MissingTokenBehaviour::Reject === $config->getOnMissingToken()) {
+                $this->log('rejected_without_challenge_configured', $action, $context, 'warning');
+
+                $this->context->buildViolation($constraint->challengeFailedMessage)
+                    ->setCode(Recaptcha::CHALLENGE_FAILED_ERROR)
+                    ->addViolation();
+
+                return;
+            }
+
             $this->log('passed_without_challenge_configured', $action, $context, 'warning');
 
             return;

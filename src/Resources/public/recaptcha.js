@@ -303,6 +303,11 @@
                 setup(containers[i]);
             }
         }
+
+        // Dass diese Datei ueberhaupt laeuft, ist unter consentmanager schon
+        // die Antwort: Freigegeben wurde sie nur mit Einwilligung. Der
+        // Zustimmungsblock am Formular raeumt daraufhin das Feld.
+        document.dispatchEvent(new CustomEvent('sulu-recaptcha:ready'));
     }
 
     if (document.readyState === 'loading') {

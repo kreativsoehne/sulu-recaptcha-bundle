@@ -18,6 +18,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use FOS\RestBundle\View\ViewHandlerInterface;
 use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
 use KreativSoehne\SuluRecaptchaBundle\Command\CheckCommand;
+use KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface;
 use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
@@ -64,6 +65,7 @@ final class ContainerTest extends TestCase
         yield 'twig extension' => [RecaptchaExtension::class];
         yield 'twig runtime' => [RecaptchaRuntime::class];
         yield 'configuration provider' => [RecaptchaConfigurationProviderInterface::class];
+        yield 'consentmanager settings' => [ConsentManagerSettings::class];
     }
 
     /**
@@ -137,6 +139,40 @@ final class ContainerTest extends TestCase
 
         $this->assertInstanceOf(RecaptchaConfiguration::class, $config);
         $this->assertSame('hidden', $config->getBadge()->value);
+    }
+
+    public function testWithoutAWordAboutConsentmanagerNothingChanges(): void
+    {
+        $config = $this->compile()->get(RecaptchaConfiguration::class);
+
+        $this->assertInstanceOf(RecaptchaConfiguration::class, $config);
+        $this->assertFalse($config->getConsentManager()->isUsed());
+    }
+
+    public function testTheConsentmanagerSettingsReachTheConfiguration(): void
+    {
+        $container = $this->compile([[
+            'v3' => ['site_key' => 'v3-site', 'secret' => 'v3-secret'],
+            'loading' => 'on_consent',
+            'consentmanager' => [
+                'enabled' => true,
+                'vendor' => 'c1234',
+                'preview' => '320x100',
+                'preview_bgcolor' => '#f5f5f5',
+            ],
+        ]]);
+
+        $config = $container->get(RecaptchaConfiguration::class);
+
+        $this->assertInstanceOf(RecaptchaConfiguration::class, $config);
+
+        $consentManager = $config->getConsentManager();
+
+        $this->assertTrue($consentManager->isUsed());
+        $this->assertSame('c1234', $consentManager->getVendor());
+        $this->assertSame('320x100', $consentManager->getPreview());
+        $this->assertSame('#f5f5f5', $consentManager->getPreviewBackground());
+        $this->assertSame('on_interaction', $config->getEffectiveLoading()->value);
     }
 
     public function testTheEntityMappingAndTheBackendMetadataArePrepended(): void

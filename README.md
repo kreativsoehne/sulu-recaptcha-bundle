@@ -103,7 +103,11 @@ Alle Optionen:
 | `thresholds` | `[]` | Schwellwert je Action, überschreibt den Standard |
 | `loading` | `on_interaction` | `on_interaction` oder `on_consent`, siehe „Rechtlicher Rahmen" |
 | `consent_event` | `sulu-recaptcha:consent` | Name des DOM-Ereignisses, das die Einwilligung meldet |
-| `on_missing_token` | `pass` | `pass` lässt Einsendungen ohne Token durch, `challenge` verlangt die Checkbox |
+| `consentmanager.enabled` | `false` | Ob das Projekt reCAPTCHA über consentmanager freigibt, siehe „Einbindung über consentmanager“ |
+| `consentmanager.vendor` | `s1409` | Kennung von reCAPTCHA im Anbieterverzeichnis von consentmanager |
+| `consentmanager.preview` | `640x150` | Größe der Vorschaufläche, die consentmanager anstelle des Skripts zeigt. Leer lässt das Attribut weg |
+| `consentmanager.preview_bgcolor` | `transparent` | Hintergrund dieser Fläche |
+| `on_missing_token` | `pass` | `pass` lässt Einsendungen ohne Token durch, `challenge` verlangt die Checkbox, `reject` lässt nichts Ungeprüftes durch |
 | `badge` | `visible` | `hidden` blendet das Google-Badge aus, siehe „Der Pflichthinweis von Google" |
 | `verify_url` | `https://www.google.com/recaptcha/api/siteverify` | Endpunkt der serverseitigen Prüfung |
 | `timeout` | `5.0` | Hartes Timeout in Sekunden. Länger gilt als nicht erreichbar |
@@ -169,7 +173,7 @@ Im Template genügt das übliche `form_row`:
 
 Gerendert wird ein Container mit zwei versteckten Feldern und, sobald der Grenzfall eintritt, dem Checkbox-Widget. Das Ladeskript hängt das Theme selbst an, einmal je Seite, auch bei mehreren geschützten Formularen.
 
-Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer …>` genau einmal je Request aus) und `sulu_recaptcha_active()`.
+Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt den Skript-Tag genau einmal je Request aus, je nach Konfiguration als `<script defer …>` oder als cmplazyload-Tag für consentmanager) und `sulu_recaptcha_active()`.
 
 ## Was wann passiert
 
@@ -180,9 +184,11 @@ Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer �
 | Gemeldete Action passt nicht zur erwarteten | Checkbox |
 | Token abgelaufen oder schon verbraucht | Checkbox |
 | Gar kein Token (Skript blockiert, keine Einwilligung) | geht durch (`on_missing_token: pass`) |
+| Gar kein Token, `on_missing_token: reject` | abgelehnt, mit Bitte um die Einwilligung |
 | Checkbox richtig beantwortet | geht durch, der Score spielt keine Rolle mehr |
 | Checkbox falsch oder abgelaufen | abgelehnt, Formular erscheint erneut mit Checkbox |
 | `siteverify` nicht erreichbar oder zu langsam | geht durch |
+| `siteverify` nicht erreichbar, `on_missing_token: reject` | abgelehnt, mit Warnung im Log |
 | Kein v2-Schlüsselpaar hinterlegt | geht durch, mit Warnung im Log |
 | `enabled: false` oder kein v3-Schlüsselpaar | geht durch, ohne jede Prüfung |
 
@@ -194,6 +200,7 @@ Sichtbar wird für den Besucher nur, was ihn betrifft:
 | Checkbox falsch oder abgelaufen | Meldung plus Checkbox |
 | Checkbox lässt sich nicht laden | Hinweis, dass die Bestätigung gerade nicht geht, samt Verweis auf den telefonischen Weg |
 | `on_consent` ohne Einwilligung | Hinweis auf die Datenschutz-Einstellungen |
+| consentmanager, Einwilligung nötig und nicht erteilt | Kurzer Text am Formular und ein Knopf, der den consentmanager-Dialog öffnet |
 | Alles andere | nichts, die Einsendung geht durch |
 
 Die drei Hinweise sind übersetzbar (Domäne `sulu_recaptcha`), tragen `role="alert"`
@@ -223,6 +230,98 @@ window.suluRecaptchaConsent = true;
 Ohne Einwilligung passiert nichts: Kein Skript, kein Token, und die Einsendung geht durch. Steht der Grenzfall an und fehlt die Einwilligung, lässt sich auch die Checkbox nicht anzeigen — dafür rendert das Theme einen Hinweis auf die Datenschutz-Einstellungen. Wer `on_consent` fährt, braucht deshalb zwingend eine tragfähige Absicherung dahinter.
 
 Die Besucher-IP wird bewusst **nicht** an Google mitgesendet. Sie ist dort optional und würde für einen geringen Gewinn an Score-Genauigkeit ein weiteres personenbezogenes Datum übergeben.
+
+### Einbindung über consentmanager
+
+consentmanager liest kein DOM-Ereignis. Es sucht nach Skript-Tags einer eigenen
+Form, hält sie als `text/plain` still und macht aus `data-cmp-src` erst dann ein
+`src`, wenn der Besucher den Anbieter erlaubt hat. Das lässt sich nicht
+nachträglich im Skript entscheiden, es muss von Anfang an so im Quelltext stehen.
+Deshalb gibt es dafür einen eigenen Schalter:
+
+```yaml
+sulu_recaptcha:
+    consentmanager:
+        enabled: true
+```
+
+Damit gibt `sulu_recaptcha_script()` statt des üblichen `<script defer …>` dieses
+Tag aus:
+
+```html
+<script type="text/plain"
+        class="cmplazyload"
+        data-cmp-vendor="s1409"
+        data-cmp-preview="640x150"
+        data-cmp-preview-bgcolor="transparent"
+        data-cmp-src="/bundles/sulurecaptcha/recaptcha.js"></script>
+```
+
+`s1409` ist die Kennung von Google reCAPTCHA im Anbieterverzeichnis von
+consentmanager. Wer reCAPTCHA stattdessen als eigenen Zweck pflegt, trägt dessen
+Kennung unter `vendor` ein. Bis zur Freigabe steht an der Stelle des Tags die
+Vorschaufläche von consentmanager, und die steht dort, wo das Formular endet:
+Der Besucher sieht die Frage genau dort, wo sie ihn betrifft. Wer keine Fläche
+will, setzt `preview: ''`.
+
+**Die Option `loading` greift dann nicht mehr.** consentmanager fragt bereits,
+bevor das Skript überhaupt läuft. Eine zweite Sperre im Skript würde auf ein
+Ereignis warten, das consentmanager nie feuert: Es käme nie ein Token zustande,
+und jede Einsendung ginge ungeprüft durch. Das Bundle meldet dem Skript deshalb
+`on_interaction`, sobald consentmanager übernimmt, gleich was in `loading` steht.
+
+### Nur mit Einwilligung und bestandener Prüfung absendbar
+
+Der Standard `on_missing_token: pass` lässt eine Einsendung ohne Token durch.
+Wer das Gegenteil will, setzt:
+
+```yaml
+sulu_recaptcha:
+    on_missing_token: reject
+    consentmanager:
+        enabled: true
+```
+
+Damit gilt: **Ohne Einwilligung und ohne bestandene Prüfung wird nichts
+angenommen.** Das schließt den Ausfall bei Google ein. Antwortet `siteverify`
+nicht, hat keine Prüfung stattgefunden, und dann geht auch nichts durch. Eine
+Ausnahme dafür gäbe es nicht, ohne das Versprechen wieder aufzugeben.
+
+**Was der Betrieb dafür braucht:** Fällt Google aus, stehen die Formulare. Das
+ist die Kehrseite, und sie gehört vor der Umstellung auf den Tisch. Der Kanal
+`sulu_recaptcha` meldet solche Fälle als `rejected_unverifiable` auf `warning`,
+das eignet sich als Alarm.
+
+#### Zustimmen direkt am Formular
+
+Solange die Einwilligung fehlt, rendert das Theme einen kurzen Block ins
+Formular: ein Satz, warum es noch nicht weitergeht, und ein Knopf, der den
+Dialog von consentmanager öffnet (`__cmp('displayConsentUi')`). Der Besucher
+muss dafür nicht suchen, wo die Datenschutz-Einstellungen sind.
+
+Nach der Zustimmung läuft es von selbst weiter: consentmanager macht aus dem
+stillen Tag ein echtes, `recaptcha.js` startet, meldet sich mit dem Ereignis
+`sulu-recaptcha:ready`, und der Block verschwindet. Ein Neuladen der Seite
+braucht es nicht, die Eingaben bleiben stehen.
+
+Dazu gehört eine zweite, sehr kleine Datei `consent.js`. Sie muss ohne
+Einwilligung laufen — genau das, was `recaptcha.js` nicht darf. Sie holt nichts
+von außen, setzt nichts und kennt keine Besucherdaten; sie blendet den Block ein
+und öffnet auf Klick den Dialog. `bin/console assets:install` kopiert sie mit.
+
+Der Block erscheint nur, wo er zutrifft: mit consentmanager **und** einem
+`on_missing_token`, das Einsendungen ohne Token nicht durchlässt. Unter `pass`
+bliebe er eine Behauptung, denn dort kann der Besucher auch nach einer Ablehnung
+absenden.
+
+Verbindlich ist er nicht. Er erspart dem Besucher nur den Umweg über eine
+abgelehnte Einsendung; entschieden wird weiter ausschließlich auf dem Server.
+
+**Erkennen kann das Bundle consentmanager nicht selbst.** Es läuft vollständig im
+Browser und hinterlässt vor der Entscheidung des Besuchers nichts, was ein
+Request fragen könnte. Eine Prüfung, die im Zweifel rät, wäre hier die
+schlechtere Lösung als ein Schalter: Ein stilles Tag, das niemand freigibt,
+nimmt dem Formular dauerhaft den Schutz.
 
 ## Der Pflichthinweis von Google
 
@@ -271,7 +370,7 @@ monolog:
 
 Sinnvolles Vorgehen: mit `default_threshold: 0.5` starten, ein paar Wochen mitlesen und dann je Formular nachziehen. Häufen sich `challenge_required`-Zeilen bei Scores um 0.4, ist der Schwellwert für dieses Formular zu streng.
 
-Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challenge_failed`, `token_expired`, `token_invalid`, `action_mismatch`, `missing_token_passed`, `missing_token_challenge`, `passed_unverifiable`, `passed_without_challenge_configured`, `secret_rejected`.
+Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challenge_failed`, `token_expired`, `token_invalid`, `action_mismatch`, `missing_token_passed`, `missing_token_challenge`, `missing_token_rejected`, `passed_unverifiable`, `passed_challenge_unverifiable`, `rejected_unverifiable`, `rejected_challenge_unverifiable`, `passed_without_challenge_configured`, `rejected_without_challenge_configured`, `secret_rejected`.
 
 `secret_rejected` steht auf `error`, kommt aber selten vor: Google meldet ein falsches Secret in aller Regel nicht als solches. Ein vertauschtes Secret erkennt man stattdessen daran, dass ausnahmslos jede Einsendung als `token_invalid` erscheint.
 
@@ -344,11 +443,12 @@ bei Google nicht.
 darf, kann die Schlüssel nur dieses Zweigs ändern. Maßgeblich ist der Zweig aus
 der Adresse, nicht der aus dem Query-Parameter.
 
-**Fail-open ist Absicht, keine Nachlässigkeit.** Blockiertes Skript, fehlende
-Einwilligung oder ein ausgefallenes Google lassen die Einsendung durch. Ohne
-Ratenbegrenzung im Projekt steht in diesen Fällen nichts dahinter. Wer das nicht
-will, setzt `on_missing_token: challenge` und nimmt in Kauf, dass Besucher ohne
-Einwilligung nicht mehr absenden können.
+**Fail-open ist der Standard, keine Nachlässigkeit.** Blockiertes Skript,
+fehlende Einwilligung oder ein ausgefallenes Google lassen die Einsendung durch.
+Ohne Ratenbegrenzung im Projekt steht in diesen Fällen nichts dahinter. Wer das
+nicht will, setzt `on_missing_token: reject`: Dann geht nichts Ungeprüftes
+durch, und zwar auch dann nicht, wenn Google gerade nicht antwortet. Der Preis
+steht unter „Nur mit Einwilligung und bestandener Prüfung absendbar".
 
 **Secrets liegen in der Datenbank**, sobald sie im Backend gepflegt werden, und
 damit in jedem Abzug. Das Backend gibt sie nie zurück. Wer das nicht will, lässt

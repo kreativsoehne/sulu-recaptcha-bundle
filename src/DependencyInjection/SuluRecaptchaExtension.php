@@ -81,7 +81,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
      */
     public function load(array $configs, ContainerBuilder $container): void
     {
-        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, loading: string, consent_event: string, on_missing_token: string, badge: string, verify_url: string, timeout: float} $config */
+        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, loading: string, consent_event: string, consentmanager: array{enabled: bool, vendor: string, preview: string, preview_bgcolor: string}, on_missing_token: string, badge: string, verify_url: string, timeout: float} $config */
         $config = $this->processConfiguration(new Configuration(), $configs);
 
         $container->setParameter('sulu_recaptcha.enabled', $config['enabled']);
@@ -93,6 +93,10 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         $container->setParameter('sulu_recaptcha.thresholds', $config['thresholds']);
         $container->setParameter('sulu_recaptcha.loading', $config['loading']);
         $container->setParameter('sulu_recaptcha.consent_event', $config['consent_event']);
+        $container->setParameter('sulu_recaptcha.consentmanager.enabled', $config['consentmanager']['enabled']);
+        $container->setParameter('sulu_recaptcha.consentmanager.vendor', $config['consentmanager']['vendor']);
+        $container->setParameter('sulu_recaptcha.consentmanager.preview', $config['consentmanager']['preview']);
+        $container->setParameter('sulu_recaptcha.consentmanager.preview_bgcolor', $config['consentmanager']['preview_bgcolor']);
         $container->setParameter('sulu_recaptcha.on_missing_token', $config['on_missing_token']);
         $container->setParameter('sulu_recaptcha.badge', $config['badge']);
         $container->setParameter('sulu_recaptcha.verify_url', $config['verify_url']);

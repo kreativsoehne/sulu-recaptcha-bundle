@@ -16,6 +16,14 @@ services:
             $consentEvent: '%sulu_recaptcha.consent_event%'
             $onMissingToken: '%sulu_recaptcha.on_missing_token%'
             $badge: '%sulu_recaptcha.badge%'
+            $consentManager: '@KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings'
+
+    KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings:
+        arguments:
+            $enabled: '%sulu_recaptcha.consentmanager.enabled%'
+            $vendor: '%sulu_recaptcha.consentmanager.vendor%'
+            $preview: '%sulu_recaptcha.consentmanager.preview%'
+            $previewBackground: '%sulu_recaptcha.consentmanager.preview_bgcolor%'
 
     # Without the backend part the settings of the configuration files apply
     # unchanged. services_admin.yaml replaces this alias.

@@ -30,4 +30,12 @@ enum MissingTokenBehaviour: string
      * declined consent, because the checkbox needs the same Google script.
      */
     case Challenge = 'challenge';
+
+    /**
+     * Keep the submission out. The promise then is a narrow one: nothing is
+     * submitted that has not passed the check. It also covers the case where
+     * Google cannot be reached, because an outage must not quietly open the
+     * door a project has decided to close.
+     */
+    case Reject = 'reject';
 }

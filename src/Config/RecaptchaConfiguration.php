@@ -28,6 +28,8 @@ final readonly class RecaptchaConfiguration
 
     private BadgeVisibility $badge;
 
+    private ConsentManagerSettings $consentManager;
+
     /**
      * @param array<string, float> $thresholds score thresholds per action
      * @param string $loading value of a LoadingMode case
@@ -44,10 +46,12 @@ final readonly class RecaptchaConfiguration
         private string $consentEvent,
         string $onMissingToken,
         string $badge = BadgeVisibility::DEFAULT_VALUE,
+        ?ConsentManagerSettings $consentManager = null,
     ) {
         $this->loading = LoadingMode::from($loading);
         $this->onMissingToken = MissingTokenBehaviour::from($onMissingToken);
         $this->badge = BadgeVisibility::from($badge);
+        $this->consentManager = $consentManager ?? new ConsentManagerSettings();
     }
 
     /**
@@ -75,6 +79,7 @@ final readonly class RecaptchaConfiguration
             consentEvent: $this->consentEvent,
             onMissingToken: $this->onMissingToken->value,
             badge: $this->badge->value,
+            consentManager: $this->consentManager,
         );
     }
 
@@ -134,9 +139,25 @@ final readonly class RecaptchaConfiguration
         return $this->v2Secret;
     }
 
+    /**
+     * The configured moment, as it stands in the configuration files.
+     */
     public function getLoading(): LoadingMode
     {
         return $this->loading;
+    }
+
+    /**
+     * The moment the markup reports, and the one the loader script acts on.
+     *
+     * Where consentmanager releases the script, the consent has been checked
+     * before the script runs at all. Its own second gate would then wait for an
+     * event consentmanager never fires, no token would ever be fetched, and
+     * every submission would pass unchecked. So that gate stays open.
+     */
+    public function getEffectiveLoading(): LoadingMode
+    {
+        return $this->consentManager->isUsed() ? LoadingMode::OnInteraction : $this->loading;
     }
 
     public function getConsentEvent(): string
@@ -152,5 +173,23 @@ final readonly class RecaptchaConfiguration
     public function getBadge(): BadgeVisibility
     {
         return $this->badge;
+    }
+
+    public function getConsentManager(): ConsentManagerSettings
+    {
+        return $this->consentManager;
+    }
+
+    /**
+     * Whether the form has to ask for the consent itself.
+     *
+     * Only where consentmanager holds the script back and a submission without
+     * a token does not get through. With "pass" the visitor who declined can
+     * submit as before, and inviting them to consent would promise something
+     * that is not true.
+     */
+    public function requiresConsentAtTheForm(): bool
+    {
+        return $this->consentManager->isUsed() && MissingTokenBehaviour::Pass !== $this->onMissingToken;
     }
 }

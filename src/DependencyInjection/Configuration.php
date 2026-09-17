@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\DependencyInjection;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\BadgeVisibility;
+use KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings;
 use KreativSoehne\SuluRecaptchaBundle\Config\LoadingMode;
 use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier;
@@ -61,6 +62,7 @@ final class Configuration implements ConfigurationInterface
                     ->cannotBeEmpty()
                     ->info('Name of the DOM event the consent solution of the project fires on "document".')
                 ->end()
+                ->append($this->consentManager())
                 ->enumNode('on_missing_token')
                     ->values(\array_column(MissingTokenBehaviour::cases(), 'value'))
                     ->defaultValue(MissingTokenBehaviour::Pass->value)
@@ -84,6 +86,45 @@ final class Configuration implements ConfigurationInterface
             ->end();
 
         return $treeBuilder;
+    }
+
+    /**
+     * The check whether the project runs consentmanager. It cannot be answered
+     * from the server: consentmanager lives entirely in the browser and leaves
+     * nothing behind that a request could be asked about before the visitor has
+     * decided. So the project states it here, and the answer decides the shape
+     * of the script tag.
+     */
+    private function consentManager(): ArrayNodeDefinition
+    {
+        $node = new ArrayNodeDefinition('consentmanager');
+
+        $node
+            ->info('Integration through consentmanager. Switched on, the loader script is printed as a cmplazyload tag that consentmanager releases.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->booleanNode('enabled')
+                    ->defaultFalse()
+                    ->info('Whether the project releases reCAPTCHA through consentmanager.')
+                ->end()
+                ->scalarNode('vendor')
+                    ->defaultValue(ConsentManagerSettings::DEFAULT_VENDOR)
+                    ->cannotBeEmpty()
+                    ->info('Vendor id of reCAPTCHA at consentmanager, "s1409". A project managing reCAPTCHA as its own purpose enters that id instead.')
+                ->end()
+                ->scalarNode('preview')
+                    ->defaultValue(ConsentManagerSettings::DEFAULT_PREVIEW)
+                    ->treatNullLike('')
+                    ->info('Size of the area consentmanager shows in place of the script, e.g. "640x150". Empty leaves the attribute out.')
+                ->end()
+                ->scalarNode('preview_bgcolor')
+                    ->defaultValue(ConsentManagerSettings::DEFAULT_PREVIEW_BACKGROUND)
+                    ->treatNullLike('')
+                    ->info('Background of that area.')
+                ->end()
+            ->end();
+
+        return $node;
     }
 
     private function keyPair(string $name, string $info): ArrayNodeDefinition

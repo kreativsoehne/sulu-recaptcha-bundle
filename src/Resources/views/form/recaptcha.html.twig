@@ -10,6 +10,19 @@
              data-v3-site-key="{{ recaptcha_v3_site_key }}">
             {{- form_widget(form.v3) -}}
             {{- form_widget(form.v2) -}}
+            {% if recaptcha_consent_required %}
+                {# Bis zur Einwilligung ist das die einzige Stelle, an der sich
+                   etwas tun lässt. Eingeblendet wird der Block von consent.js,
+                   das anders als reCAPTCHA ohne Einwilligung läuft. #}
+                <div class="sulu-recaptcha__consent" data-recaptcha-consent role="alert" hidden>
+                    <p class="sulu-recaptcha__hint">
+                        {{ 'Dieses Formular ist durch reCAPTCHA von Google vor Spam geschützt. Zum Absenden brauchen wir dafür deine Einwilligung.'|trans({}, 'sulu_recaptcha') }}
+                    </p>
+                    <button type="button" class="sulu-recaptcha__button" data-recaptcha-consent-open>
+                        {{ 'Spam-Schutz erlauben'|trans({}, 'sulu_recaptcha') }}
+                    </button>
+                </div>
+            {% endif %}
             {% if recaptcha_challenge %}
                 <div class="sulu-recaptcha__challenge"
                      data-recaptcha-challenge

@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Config;
 
+use KreativSoehne\SuluRecaptchaBundle\Config\ConsentManagerSettings;
 use KreativSoehne\SuluRecaptchaBundle\Config\LoadingMode;
 use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
@@ -81,6 +82,50 @@ final class RecaptchaConfigurationTest extends TestCase
         $this->assertSame('branch-v2', $config->getV2SiteKey());
     }
 
+    public function testWithoutConsentmanagerTheConfiguredModeApplies(): void
+    {
+        $config = $this->configuration(loading: 'on_consent');
+
+        $this->assertSame(LoadingMode::OnConsent, $config->getEffectiveLoading());
+        $this->assertFalse($config->getConsentManager()->isUsed());
+    }
+
+    /**
+     * consentmanager releases the script only after the decision. A second gate
+     * inside the script would wait for an event it never fires, and no token
+     * would ever be fetched.
+     */
+    public function testConsentmanagerTakesOverTheConsentGate(): void
+    {
+        $config = $this->configuration(
+            loading: 'on_consent',
+            consentManager: new ConsentManagerSettings(enabled: true),
+        );
+
+        $this->assertSame(LoadingMode::OnConsent, $config->getLoading());
+        $this->assertSame(LoadingMode::OnInteraction, $config->getEffectiveLoading());
+    }
+
+    public function testOverridesKeepTheConsentmanagerSettings(): void
+    {
+        $config = $this
+            ->configuration(consentManager: new ConsentManagerSettings(enabled: true, vendor: 'c1234'))
+            ->withOverrides(v3SiteKey: 'branch-site');
+
+        $this->assertTrue($config->getConsentManager()->isUsed());
+        $this->assertSame('c1234', $config->getConsentManager()->getVendor());
+    }
+
+    public function testTheFormAsksForConsentOnlyWhereItIsActuallyNeeded(): void
+    {
+        $used = new ConsentManagerSettings(enabled: true);
+
+        $this->assertTrue($this->configuration(onMissingToken: 'reject', consentManager: $used)->requiresConsentAtTheForm());
+        $this->assertTrue($this->configuration(onMissingToken: 'challenge', consentManager: $used)->requiresConsentAtTheForm());
+        $this->assertFalse($this->configuration(onMissingToken: 'pass', consentManager: $used)->requiresConsentAtTheForm());
+        $this->assertFalse($this->configuration(onMissingToken: 'reject')->requiresConsentAtTheForm());
+    }
+
     /**
      * @param array<string, float> $thresholds
      */
@@ -93,6 +138,7 @@ final class RecaptchaConfigurationTest extends TestCase
         array $thresholds = [],
         string $loading = 'on_interaction',
         string $onMissingToken = 'pass',
+        ?ConsentManagerSettings $consentManager = null,
     ): RecaptchaConfiguration {
         return new RecaptchaConfiguration(
             enabled: $enabled,
@@ -105,6 +151,7 @@ final class RecaptchaConfigurationTest extends TestCase
             loading: $loading,
             consentEvent: 'sulu-recaptcha:consent',
             onMissingToken: $onMissingToken,
+            consentManager: $consentManager,
         );
     }
 }

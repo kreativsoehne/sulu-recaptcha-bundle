@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 – 17.09.2026
+
+- **Einbindung über consentmanager.** Mit `consentmanager.enabled: true` geht das Ladeskript als stilles `cmplazyload`-Tag hinaus, und consentmanager macht daraus erst nach der Freigabe ein echtes Skript. Vendor-Kennung, Vorschaufläche und deren Hintergrund sind konfigurierbar.
+- Übernimmt consentmanager, meldet das Bundle dem Skript `on_interaction`, gleich was in `loading` steht. Die zweite Sperre im Skript wartet sonst auf ein Ereignis, das consentmanager nie feuert: Es käme nie ein Token zustande, und jede Einsendung ginge ungeprüft durch.
+- **Neuer Modus `on_missing_token: reject`.** Ohne Token wird nichts angenommen, und dasselbe gilt, wenn Google nicht antwortet: Ohne stattgefundene Prüfung geht nichts durch. Das ist die Umkehrung des Standards, und die Formulare stehen damit bei einem Ausfall bei Google. Neue Fehlercodes `CONSENT_REQUIRED_ERROR` und `UNVERIFIABLE_ERROR`, neue Log-Ausgänge `missing_token_rejected`, `rejected_unverifiable`, `rejected_challenge_unverifiable` und `rejected_without_challenge_configured`.
+- **Zustimmen direkt am Formular.** Fehlt die Einwilligung und ist sie nötig, steht im Formular ein Satz dazu und ein Knopf, der den Dialog von consentmanager öffnet. Danach startet reCAPTCHA von selbst nach, ohne Neuladen und ohne verlorene Eingaben. Dafür gibt es die zweite Datei `consent.js`, die ohne Einwilligung laufen darf, weil sie nichts von außen holt und nichts setzt.
+- Der Zustimmungsblock erscheint nur mit consentmanager und einem `on_missing_token`, das Einsendungen ohne Token nicht durchlässt. Unter `pass` wäre er eine Behauptung, dort kann auch nach einer Ablehnung abgesendet werden.
+- `recaptcha.js` meldet sich nach dem Start mit dem Ereignis `sulu-recaptcha:ready`.
+- Ob consentmanager im Spiel ist, sagt das Projekt über die Konfiguration. Erkennen lässt es sich nicht: consentmanager läuft im Browser und hinterlässt vor der Entscheidung des Besuchers nichts, was ein Request fragen könnte.
+
 ## 1.1.2 – 15.08.2026
 
 Erste Fassung, die im Browser wirklich gelaufen ist. Dabei kam heraus:

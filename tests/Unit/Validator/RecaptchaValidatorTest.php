@@ -30,6 +30,8 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
 {
     private const CHALLENGE_MESSAGE = 'Bitte bestätige noch kurz, dass du kein Roboter bist.';
     private const CHALLENGE_FAILED_MESSAGE = 'Die Bestätigung hat nicht geklappt. Bitte versuche es noch einmal.';
+    private const CONSENT_MESSAGE = 'Zum Absenden brauchst du den Spam-Schutz. Bitte erlaube reCAPTCHA in den Datenschutz-Einstellungen.';
+    private const UNVERIFIABLE_MESSAGE = 'Die Prüfung ist gerade nicht möglich. Bitte versuche es in einem Moment noch einmal.';
 
     private QueuedVerifier $verifier;
 
@@ -173,6 +175,72 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
         $this->buildViolation(self::CHALLENGE_MESSAGE)
             ->setCode(Recaptcha::CHALLENGE_REQUIRED_ERROR)
             ->assertRaised();
+    }
+
+    public function testWithRejectAMissingTokenKeepsTheSubmissionOut(): void
+    {
+        $this->config = $this->configuration(onMissingToken: 'reject');
+        $this->useVerifier(new QueuedVerifier());
+
+        $this->validator->validate(['v3' => '', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->buildViolation(self::CONSENT_MESSAGE)
+            ->setCode(Recaptcha::CONSENT_REQUIRED_ERROR)
+            ->assertRaised();
+    }
+
+    /**
+     * A project that submits nothing unchecked cannot have a mode in which an
+     * outage at Google opens the door again.
+     */
+    public function testWithRejectAnUnreachableEndpointKeepsTheSubmissionOut(): void
+    {
+        $this->config = $this->configuration(onMissingToken: 'reject');
+        $this->useVerifier(new QueuedVerifier(Result::unavailable()));
+
+        $this->validator->validate(['v3' => 'token', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->buildViolation(self::UNVERIFIABLE_MESSAGE)
+            ->setCode(Recaptcha::UNVERIFIABLE_ERROR)
+            ->assertRaised();
+    }
+
+    public function testWithRejectAnUncheckableCheckboxAnswerIsNotEnoughEither(): void
+    {
+        $this->config = $this->configuration(onMissingToken: 'reject');
+        $this->useVerifier(new QueuedVerifier(Result::unavailable()));
+
+        $this->validator->validate(['v3' => 'token', 'v2' => 'challenge-token'], new Recaptcha(action: 'contact'));
+
+        $this->buildViolation(self::UNVERIFIABLE_MESSAGE)
+            ->setCode(Recaptcha::UNVERIFIABLE_ERROR)
+            ->assertRaised();
+    }
+
+    /**
+     * Without v2 keys the borderline case has nothing to escalate to. Under
+     * "reject" it must not become a pass all the same.
+     */
+    public function testWithRejectALowScoreWithoutCheckboxKeysIsRejected(): void
+    {
+        $this->config = $this->configuration(v2SiteKey: '', v2Secret: '', onMissingToken: 'reject');
+        $this->useVerifier(new QueuedVerifier(Result::score(0.1, 'contact')));
+
+        $this->validator->validate(['v3' => 'token', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->buildViolation(self::CHALLENGE_FAILED_MESSAGE)
+            ->setCode(Recaptcha::CHALLENGE_FAILED_ERROR)
+            ->assertRaised();
+    }
+
+    public function testWithRejectAGoodScoreStillPasses(): void
+    {
+        $this->config = $this->configuration(onMissingToken: 'reject');
+        $this->useVerifier(new QueuedVerifier(Result::score(0.9, 'contact')));
+
+        $this->validator->validate(['v3' => 'token', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->assertNoViolation();
     }
 
     public function testWithoutAConfiguredCheckboxALowScoreStillPasses(): void

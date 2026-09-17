@@ -90,9 +90,10 @@ final class RecaptchaType extends AbstractType
         $view->vars['recaptcha_action'] = \is_string($action) ? $action : Recaptcha::DEFAULT_ACTION;
         $view->vars['recaptcha_v3_site_key'] = $config->getV3SiteKey();
         $view->vars['recaptcha_v2_site_key'] = $config->getV2SiteKey();
-        $view->vars['recaptcha_loading'] = $config->getLoading()->value;
+        $view->vars['recaptcha_loading'] = $config->getEffectiveLoading()->value;
         $view->vars['recaptcha_consent_event'] = $config->getConsentEvent();
         $view->vars['recaptcha_badge'] = $config->getBadge()->value;
+        $view->vars['recaptcha_consent_required'] = $config->requiresConsentAtTheForm();
         $view->vars['recaptcha_locale'] = $this->locale();
         $view->vars['recaptcha_challenge'] = $active
             && $config->hasChallenge()
