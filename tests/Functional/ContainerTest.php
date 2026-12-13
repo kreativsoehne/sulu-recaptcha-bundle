@@ -24,6 +24,7 @@ use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Config\WebspaceConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Controller\Admin\RecaptchaSettingsController;
 use KreativSoehne\SuluRecaptchaBundle\DependencyInjection\SuluRecaptchaExtension;
+use KreativSoehne\SuluRecaptchaBundle\Dynamic\RecaptchaFieldType;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
 use KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository;
 use KreativSoehne\SuluRecaptchaBundle\Twig\RecaptchaExtension;
@@ -37,10 +38,14 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Sulu\Bundle\AdminBundle\Admin\View\ViewBuilderFactoryInterface;
 use Sulu\Bundle\AdminBundle\SuluAdminBundle;
+use Sulu\Bundle\FormBundle\SuluFormBundle;
 use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
 use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
+use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -126,6 +131,70 @@ final class ContainerTest extends TestCase
         $this->assertInstanceOf(CheckCommand::class, $container->get(CheckCommand::class));
     }
 
+    /**
+     * Bis 1.1.2 sagte das README, eine Anbindung an sulu/form-bundle sei bewusst
+     * nicht gebaut. Sie ist es jetzt, sonst schreibt sie jedes Projekt neu.
+     */
+    public function testTheFieldTypeIsWiredWhereTheFormBundleExists(): void
+    {
+        $container = $this->compile(withForms: true);
+
+        $this->assertInstanceOf(RecaptchaFieldType::class, $container->get('sulu_form.dynamic.type_recaptcha'));
+        $this->assertSame(
+            [['alias' => 'recaptcha', 'priority' => 256]],
+            $container->getDefinition('sulu_form.dynamic.type_recaptcha')->getTag('sulu_form.dynamic.type'),
+        );
+    }
+
+    public function testWithoutTheFormBundleThereIsNoFieldType(): void
+    {
+        $this->assertFalse($this->compile()->has('sulu_form.dynamic.type_recaptcha'));
+    }
+
+    /**
+     * Ein Projekt, das seine eigene Feldart unter einer anderen Dienstkennung
+     * registriert, muss sie auch bekommen. Das Formularbundle sammelt die
+     * Feldarten über das Merkmal "alias" ein, und bei zwei gleichen Aliasnamen
+     * gewinnt der zuletzt eingesammelte. Dass das der Dienst des Projekts ist,
+     * hängt an der Priorität am Dienst des Bundles und gehört deshalb geprüft.
+     */
+    public function testAnOwnFieldTypeOfTheProjectWins(): void
+    {
+        $container = $this->compile(withForms: true, withCompetingFieldType: true);
+
+        $this->assertSame(['recaptcha' => 'app.recaptcha_field_type'], $this->collectedFieldTypes($container));
+    }
+
+    public function testWithoutACompetingFieldTypeTheOneOfTheBundleIsCollected(): void
+    {
+        $container = $this->compile(withForms: true);
+
+        $this->assertSame(['recaptcha' => 'sulu_form.dynamic.type_recaptcha'], $this->collectedFieldTypes($container));
+    }
+
+    /**
+     * Was das Formularbundle über "tagged_iterator" einsammeln würde, als
+     * Zuordnung von Aliasname zu Dienstkennung.
+     *
+     * @return array<string, string>
+     */
+    private function collectedFieldTypes(ContainerBuilder $container): array
+    {
+        $argument = $container->getDefinition('test.form_field_types')->getArgument(0);
+
+        $this->assertInstanceOf(IteratorArgument::class, $argument);
+
+        $collected = [];
+
+        foreach ($argument->getValues() as $alias => $reference) {
+            $this->assertInstanceOf(Reference::class, $reference);
+
+            $collected[(string) $alias] = (string) $reference;
+        }
+
+        return $collected;
+    }
+
     public function testTheBadgeSettingReachesTheConfiguration(): void
     {
         $container = $this->compile([[
@@ -204,7 +273,7 @@ final class ContainerTest extends TestCase
     /**
      * @param array<mixed> $configs
      */
-    private function compile(array $configs = [], bool $withBackend = false): ContainerBuilder
+    private function compile(array $configs = [], bool $withBackend = false, bool $withForms = false, bool $withCompetingFieldType = false): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.environment', 'test');
@@ -217,6 +286,10 @@ final class ContainerTest extends TestCase
         $container->setAlias(LoggerInterface::class, 'logger');
         $container->setDefinition('request_stack', new Definition(RequestStack::class));
         $container->setAlias(RequestStack::class, 'request_stack');
+
+        if ($withForms) {
+            $container->setParameter('kernel.bundles', ['SuluFormBundle' => SuluFormBundle::class]);
+        }
 
         if ($withBackend) {
             // The way a real kernel reports it. hasExtension() is unusable in
@@ -236,6 +309,22 @@ final class ContainerTest extends TestCase
             foreach ([ManagerRegistry::class, RecaptchaSettingsRepository::class, ViewBuilderFactoryInterface::class, WebspaceManagerInterface::class, SecurityCheckerInterface::class] as $syntheticClass) {
                 $container->setDefinition($syntheticClass, (new Definition($syntheticClass))->setSynthetic(true));
             }
+        }
+
+        if ($withForms) {
+            // Wie das Formularbundle die Feldarten einsammelt.
+            // So sammelt das Formularbundle seine Feldarten ein. Nachgebaut statt
+            // seinen Dienst zu nehmen: Dessen Aufbau hat sich zwischen 2.x und 3.x
+            // geändert, die Einsammelregel nicht.
+            $container->setDefinition('test.form_field_types', (new Definition(\ArrayObject::class))
+                ->setArgument(0, new TaggedIteratorArgument('sulu_form.dynamic.type', 'alias')));
+        }
+
+        if ($withCompetingFieldType) {
+            // Wie ein Projekt seine eigene Feldart registriert, wenn es dafür
+            // nicht die Dienstkennung des Formularbundles nimmt.
+            $container->setDefinition('app.recaptcha_field_type', (new Definition(RecaptchaFieldType::class))
+                ->addTag('sulu_form.dynamic.type', ['alias' => 'recaptcha']));
         }
 
         // Definitions are private by default; make them reachable for the assertions.

@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle\Command;
 
+use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Entity\RecaptchaSettings;
 use KreativSoehne\SuluRecaptchaBundle\Repository\RecaptchaSettingsRepository;
@@ -58,6 +59,8 @@ final class CheckCommand extends Command
         $ui = new SymfonyStyle($input, $output);
         $rows = [];
         $incomplete = false;
+        $withoutChallenge = [];
+        $withChallenge = 0;
 
         foreach ($this->configurations() as $label => $configuration) {
             $rows[] = [
@@ -71,9 +74,19 @@ final class CheckCommand extends Command
             $incomplete = $incomplete
                 || $this->isHalfPair($configuration->getV3SiteKey(), $configuration->getV3Secret())
                 || $this->isHalfPair($configuration->getV2SiteKey(), $configuration->getV2Secret());
+
+            if ($configuration->hasChallenge()) {
+                ++$withChallenge;
+
+                continue;
+            }
+
+            $withoutChallenge[] = $label;
         }
 
         $ui->table(['Quelle', 'Aktiv', 'v3', 'v2', 'Schwellwert'], $rows);
+
+        $deadChallenge = $this->reportMissingTokenBehaviour($ui, $withoutChallenge, $withChallenge);
 
         $this->reportReachability($ui);
 
@@ -90,7 +103,44 @@ final class CheckCommand extends Command
             return Command::FAILURE;
         }
 
-        return Command::SUCCESS;
+        return $deadChallenge ? Command::FAILURE : Command::SUCCESS;
+    }
+
+    /**
+     * Der Widerspruch, der sich im Betrieb nicht von Ordnung unterscheidet:
+     * "on_missing_token: challenge" verlangt die v2-Checkbox, es ist aber keine
+     * zu haben. Dann geht jede Einsendung ohne Token durch, also genau das
+     * Gegenteil des Gewollten, und nichts an der Seite zeigt es an.
+     *
+     * Rückgabe: ob der Schalter nirgends greifen kann.
+     *
+     * @param list<string> $withoutChallenge Quellen ohne v2-Schlüsselpaar
+     * @param int $withChallenge Anzahl der Quellen mit v2-Schlüsselpaar
+     */
+    private function reportMissingTokenBehaviour(SymfonyStyle $ui, array $withoutChallenge, int $withChallenge): bool
+    {
+        if (MissingTokenBehaviour::Challenge !== $this->defaults->getOnMissingToken() || [] === $withoutChallenge) {
+            return false;
+        }
+
+        $sources = \implode(', ', $withoutChallenge);
+
+        if (0 === $withChallenge) {
+            $ui->error([
+                '"on_missing_token: challenge" verlangt die v2-Checkbox, es ist aber nirgends ein v2-Schlüsselpaar hinterlegt.',
+                'Der Schalter hat damit keine Wirkung: Jede Einsendung ohne Token geht durch, ohne Meldung an den Besucher.',
+                'Entweder ein v2-Paar anlegen oder auf "on_missing_token: pass" zurückstellen, damit die Einstellung das sagt, was passiert.',
+            ]);
+
+            return true;
+        }
+
+        $ui->warning([
+            '"on_missing_token: challenge" ist gesetzt, aber diese Quellen haben kein v2-Schlüsselpaar: ' . $sources . '.',
+            'Dort geht jede Einsendung ohne Token durch. Im Log steht das als "missing_token_passed_without_challenge_configured".',
+        ]);
+
+        return false;
     }
 
     private function reportReachability(SymfonyStyle $ui): void

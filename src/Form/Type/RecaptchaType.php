@@ -23,8 +23,10 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
 use Symfony\Component\OptionsResolver\Options;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 
 /**
@@ -66,18 +68,68 @@ final class RecaptchaType extends AbstractType
                 'error_bubbling' => false,
                 'threshold' => null,
                 'action' => Recaptcha::DEFAULT_ACTION,
-                'constraints' => static function (Options $options): array {
-                    $threshold = $options['threshold'];
-                    $action = $options['action'];
-
-                    return [new Recaptcha(
-                        threshold: \is_numeric($threshold) ? (float) $threshold : null,
-                        action: \is_string($action) ? $action : Recaptcha::DEFAULT_ACTION,
-                    )];
-                },
+                'constraints' => [],
             ])
             ->setAllowedTypes('threshold', ['null', 'float', 'int'])
-            ->setAllowedTypes('action', 'string');
+            ->setAllowedTypes('action', 'string')
+            // Anhängen, nicht vorgeben.
+            //
+            // Als Vorgabewert griff die Einschränkung nur, solange der Schlüssel
+            // "constraints" gar nicht mitgegeben wurde. DynamicFormType aus
+            // sulu/form-bundle setzt ihn aber für jedes Feld auf ein leeres
+            // Array. Reichte ein Adapter dieses Array unverändert weiter, verdrängte
+            // es die Einschränkung, der Validator lief nie, und das Captcha war
+            // Zierde: keine Meldung, kein Protokolleintrag, kein Fehler.
+            //
+            // Ein Normalizer läuft dagegen immer, gleich was übergeben wurde.
+            ->addNormalizer('constraints', $this->attachConstraint(...));
+    }
+
+    /**
+     * Hängt die eigene Einschränkung an das an, was das Formular mitbringt.
+     *
+     * Fremde Einschränkungen bleiben erhalten, etwa ein NotBlank aus einem
+     * Pflichtfeld. Gibt jemand die Einschränkung selbst mit, bleibt es bei seiner:
+     * sie trägt dann seine Action und seinen Schwellwert.
+     *
+     * @return Constraint[]
+     */
+    private function attachConstraint(Options $options, mixed $constraints): array
+    {
+        $given = match (true) {
+            \is_array($constraints) => $constraints,
+            $constraints instanceof Constraint => [$constraints],
+            default => [],
+        };
+
+        $result = [];
+        $attached = false;
+
+        foreach ($given as $constraint) {
+            if (!$constraint instanceof Constraint) {
+                throw new InvalidOptionsException(\sprintf(
+                    'Die Option "constraints" nimmt nur Einschränkungen auf, hier kam "%s" an.',
+                    \get_debug_type($constraint),
+                ));
+            }
+
+            $result[] = $constraint;
+            $attached = $attached || $constraint instanceof Recaptcha;
+        }
+
+        if ($attached) {
+            return $result;
+        }
+
+        $threshold = $options['threshold'];
+        $action = $options['action'];
+
+        $result[] = new Recaptcha(
+            threshold: \is_numeric($threshold) ? (float) $threshold : null,
+            action: \is_string($action) ? $action : Recaptcha::DEFAULT_ACTION,
+        );
+
+        return $result;
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void

@@ -16,6 +16,7 @@ namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Validator;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\QueuedVerifier;
+use KreativSoehne\SuluRecaptchaBundle\Tests\Double\RecordingLogger;
 use KreativSoehne\SuluRecaptchaBundle\Tests\Double\Result;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\RecaptchaValidator;
@@ -35,10 +36,13 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
 
     private RecaptchaConfiguration $config;
 
+    private RecordingLogger $logger;
+
     protected function setUp(): void
     {
         $this->verifier = new QueuedVerifier();
         $this->config = $this->configuration();
+        $this->logger = new RecordingLogger();
 
         parent::setUp();
     }
@@ -175,6 +179,38 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
             ->assertRaised();
     }
 
+    /**
+     * Der zweite stille Durchlass: Der Schalter verlangt die Checkbox, es ist aber
+     * keine hinterlegt. Vorher ging die Einsendung auf "info" durch, in einer
+     * Standardkonfiguration in prod also spurlos.
+     */
+    public function testAMissingTokenWithoutCheckboxKeysIsLoggedAsAnError(): void
+    {
+        $this->config = $this->configuration(v2SiteKey: '', v2Secret: '', onMissingToken: 'challenge');
+        $this->useVerifier(new QueuedVerifier());
+
+        $this->validator->validate(['v3' => '', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->assertNoViolation();
+        $this->assertSame('error', $this->logger->levelOf('missing_token_passed_without_challenge_configured'));
+    }
+
+    /**
+     * Abgrenzung: Mit "pass" ist dasselbe Durchlassen der gewollte Normalfall und
+     * bleibt eine Zeile auf "info".
+     */
+    public function testAMissingTokenUnderPassStaysRoutine(): void
+    {
+        $this->config = $this->configuration(v2SiteKey: '', v2Secret: '');
+        $this->useVerifier(new QueuedVerifier());
+
+        $this->validator->validate(['v3' => '', 'v2' => ''], new Recaptcha(action: 'contact'));
+
+        $this->assertNoViolation();
+        $this->assertSame('info', $this->logger->levelOf('missing_token_passed'));
+        $this->assertNull($this->logger->levelOf('missing_token_passed_without_challenge_configured'));
+    }
+
     public function testWithoutAConfiguredCheckboxALowScoreStillPasses(): void
     {
         $this->config = $this->configuration(v2SiteKey: '', v2Secret: '');
@@ -183,6 +219,9 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
         $this->validator->validate(['v3' => 'token', 'v2' => ''], new Recaptcha(action: 'contact'));
 
         $this->assertNoViolation();
+        // Der dokumentierte Fail-open-Fall. Eine Warnung, kein Fehler: In einem
+        // Projekt ohne v2-Paar ist das der Normalfall jedes Grenzbereichs.
+        $this->assertSame('warning', $this->logger->levelOf('passed_without_challenge_configured'));
     }
 
     /**
@@ -250,7 +289,7 @@ final class RecaptchaValidatorTest extends ConstraintValidatorTestCase
 
     protected function createValidator(): RecaptchaValidator
     {
-        return new RecaptchaValidator($this->verifier, new StaticConfigurationProvider($this->config));
+        return new RecaptchaValidator($this->verifier, new StaticConfigurationProvider($this->config), $this->logger);
     }
 
     /**

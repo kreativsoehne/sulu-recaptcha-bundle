@@ -58,6 +58,40 @@ dieses.
 
 Das Form-Theme registriert sich selbst, ebenso ein Log-Kanal `sulu_recaptcha`. Wer das Theme lieber selbst führt, findet es unter `@SuluRecaptcha/form/recaptcha.html.twig`.
 
+### Pflichtschritt: einen Handler für den Kanal `sulu_recaptcha`
+
+Das Bundle meldet jeden Ausgang auf Stufe `info` in den Kanal `sulu_recaptcha`.
+Eine Symfony-Standardkonfiguration in `prod` puffert mit `fingers_crossed` und
+liefert erst ab `error` aus. Ohne eigenen Handler wirft sie diese Zeilen also
+weg — und damit die einzige Stelle, an der zu sehen ist, ob überhaupt geprüft
+wird. Genau daran lag es, dass eine wirkungslose Einbindung drei Monate lang
+niemandem auffiel.
+
+```yaml
+# config/packages/monolog.yaml
+monolog:
+    handlers:
+        recaptcha:
+            type: stream
+            path: '%kernel.logs_dir%/recaptcha.log'
+            level: info
+            channels: ['sulu_recaptcha']
+```
+
+Der Block gehört in jede Umgebung, in der geprüft wird, also auch unter
+`when@prod`. Ein Blick in diese Datei nach dem Start beantwortet die Frage, die
+sonst niemand stellt: Kommt dort überhaupt etwas an? Eine leere Datei bei
+laufendem Formularbetrieb heißt, dass das Captcha nicht greift.
+
+Dazu gehört ein zweiter Handschlag beim Ausrollen:
+
+```bash
+bin/console sulu:recaptcha:check
+```
+
+Der Befehl endet mit einem Fehlercode, wenn ein Schlüsselpaar halb gepflegt ist
+oder die Konfiguration sich widerspricht. Siehe „[Schlüssel prüfen](#schlüssel-prüfen)".
+
 ## Schlüssel bei Google anlegen
 
 v3 und v2 sind bei Google **getrennte Registrierungen**. Das Bundle braucht also **zwei Schlüsselpaare**: einmal Typ „reCAPTCHA v3", einmal Typ „reCAPTCHA v2 / ,Ich bin kein Roboter'-Checkbox", beide für dieselbe Domain.
@@ -171,6 +205,95 @@ Gerendert wird ein Container mit zwei versteckten Feldern und, sobald der Grenzf
 
 Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer …>` genau einmal je Request aus) und `sulu_recaptcha_active()`.
 
+## Dynamische Formulare aus `sulu/form-bundle`
+
+Ist `sulu/form-bundle` installiert, bringt dieses Bundle die Feldart `recaptcha`
+für die dynamischen Formulare gleich mit. Sie wird automatisch registriert und
+braucht im Projekt keine Zeile Code.
+
+Die Feldart heißt im Backend wie bisher „reCAPTCHA" und steht in der Gruppe
+„Spezial". Die Action, die an Google gemeldet wird, ist der Schlüssel des Feldes
+im Formular. Damit lässt sich der Schwellwert je Formular über `thresholds`
+einstellen, ohne etwas umzubenennen.
+
+Zwei Bedingungen, beide prüft das Bundle selbst:
+
+- `sulu/form-bundle` ist installiert.
+- `excelwebzone/recaptcha-bundle` ist **nicht** installiert. Nur dann ist der
+  Aliasname `recaptcha` frei. Sonst registriert das Formularbundle seine eigene
+  Feldart, die auf dieses abgekündigte Paket aufbaut und jedem Besucher die
+  v2-Checkbox vorsetzt.
+
+### Die Falle in `DynamicFormType`
+
+Wer stattdessen eine eigene Feldart schreibt, muss eine Eigenheit des
+Formularbundles kennen. `DynamicFormType` baut für **jedes** Feld ein frisches
+Optionen-Array und setzt darin:
+
+```php
+$options = [
+    'constraints' => [],
+    // …
+];
+```
+
+Bis Fassung 1.1.2 hängte `RecaptchaType` seine Einschränkung über einen
+**Vorgabewert** an. Ein Vorgabewert greift nur, wenn der Schlüssel fehlt. Reichte
+ein Adapter dieses Array unverändert weiter, verdrängte das leere Array die
+Einschränkung: Der Validator lief nie, es gab keinen Fehler, keinen
+Protokolleintrag und kein sichtbares Zeichen. Auf einer Seite lief das drei
+Monate lang so, mit sichtbar ausgeliefertem, aktiviertem und vollständig
+konfiguriertem Captcha.
+
+Seit 1.2.0 hängt `RecaptchaType` die Einschränkung über einen **Normalizer** an.
+Der läuft immer, gleich was übergeben wurde, und erhält dabei fremde
+Einschränkungen wie ein `NotBlank` aus einem Pflichtfeld. Ein Adapter kann
+`constraints` seitdem unangetastet lassen. Wer die Einschränkung selbst mitgibt,
+bekommt sie nicht doppelt.
+
+### Eine eigene Feldart
+
+Gebraucht wird sie etwa, wenn die Action aus dem Titel des Formulars statt aus
+dem Feldschlüssel kommen soll. Der Dienst wird unter derselben Kennung
+überschrieben, dann gibt es weiter genau einen:
+
+```yaml
+# config/services.yaml
+services:
+    sulu_form.dynamic.type_recaptcha:
+        class: App\Form\Type\CustomRecaptchaType
+        tags:
+            - { name: sulu_form.dynamic.type, alias: recaptcha }
+```
+
+```php
+namespace App\Form\Type;
+
+use KreativSoehne\SuluRecaptchaBundle\Dynamic\RecaptchaFieldType;
+use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
+use Sulu\Bundle\FormBundle\Entity\FormField;
+use Symfony\Component\Form\FormBuilderInterface;
+
+final class CustomRecaptchaType extends RecaptchaFieldType
+{
+    public function build(FormBuilderInterface $builder, FormField $field, string $locale, array $options): void
+    {
+        $options['mapped'] = false;
+        // Ohne das setzt das Formularbundle den Titel als Label, und die Seite
+        // zeigt eine Zeile über einem leeren Feld.
+        $options['label'] = false;
+        $options['action'] = $this->eigeneAction($field, $locale);
+
+        // "constraints" bleibt stehen. RecaptchaType hängt seine Einschränkung an,
+        // was immer drinsteht.
+        $builder->add($field->getKey(), RecaptchaType::class, $options);
+    }
+}
+```
+
+Geerbt wird dabei die Anbindung an das Backend-Formular der Feldart, also der
+Pfad zur XML-Datei des Formularbundles. Den muss niemand im Projekt kennen.
+
 ## Was wann passiert
 
 | Situation | Ergebnis |
@@ -180,6 +303,7 @@ Für eigenes Markup gibt es `sulu_recaptcha_script()` (gibt das `<script defer �
 | Gemeldete Action passt nicht zur erwarteten | Checkbox |
 | Token abgelaufen oder schon verbraucht | Checkbox |
 | Gar kein Token (Skript blockiert, keine Einwilligung) | geht durch (`on_missing_token: pass`) |
+| Gar kein Token, `on_missing_token: challenge`, aber kein v2-Paar | geht durch, als `error` im Log. Die Einstellung hat keine Wirkung |
 | Checkbox richtig beantwortet | geht durch, der Score spielt keine Rolle mehr |
 | Checkbox falsch oder abgelaufen | abgelehnt, Formular erscheint erneut mit Checkbox |
 | `siteverify` nicht erreichbar oder zu langsam | geht durch |
@@ -256,24 +380,21 @@ auf `hidden` um und setzt den Hinweis in die Nähe des Absendeknopfes.
 
 ## Den Schwellwert einstellen
 
-Jede Prüfung schreibt eine Zeile in den Kanal `sulu_recaptcha`: Ausgang, Action, Score und Schwellwert. Ohne IP, ohne Nutzerkennung, ohne dauerhafte Speicherung des Scores.
-
-```yaml
-# config/packages/monolog.yaml
-monolog:
-    handlers:
-        recaptcha:
-            type: stream
-            path: '%kernel.logs_dir%/recaptcha.log'
-            level: info
-            channels: ['sulu_recaptcha']
-```
+Jede Prüfung schreibt eine Zeile in den Kanal `sulu_recaptcha`: Ausgang, Action, Score und Schwellwert. Ohne IP, ohne Nutzerkennung, ohne dauerhafte Speicherung des Scores. Den Handler dafür gibt es nicht umsonst, er gehört zur Installation: siehe „[Pflichtschritt](#pflichtschritt-einen-handler-für-den-kanal-sulu_recaptcha)".
 
 Sinnvolles Vorgehen: mit `default_threshold: 0.5` starten, ein paar Wochen mitlesen und dann je Formular nachziehen. Häufen sich `challenge_required`-Zeilen bei Scores um 0.4, ist der Schwellwert für dieses Formular zu streng.
 
-Mögliche Ausgänge: `passed`, `challenge_required`, `challenge_passed`, `challenge_failed`, `token_expired`, `token_invalid`, `action_mismatch`, `missing_token_passed`, `missing_token_challenge`, `passed_unverifiable`, `passed_without_challenge_configured`, `secret_rejected`.
+Routine, und damit auf `info`: `passed`, `challenge_required`, `challenge_passed`, `token_expired`, `token_invalid`, `missing_token_passed`, `missing_token_challenge`, `passed_unverifiable`. Eine Stufe darüber, auf `notice`, steht `challenge_failed`: eine falsch beantwortete Checkbox.
 
-`secret_rejected` steht auf `error`, kommt aber selten vor: Google meldet ein falsches Secret in aller Regel nicht als solches. Ein vertauschtes Secret erkennt man stattdessen daran, dass ausnahmslos jede Einsendung als `token_invalid` erscheint.
+Drei Ausgänge stehen höher, weil sie keine Routine sind:
+
+| Ausgang | Stufe | Was er bedeutet |
+| --- | --- | --- |
+| `action_mismatch` | `warning` | Die gemeldete Action passt nicht zur erwarteten. Entweder ein nachlässig wiederverwendetes Token oder ein falsch gesetztes `action` am Feld |
+| `passed_without_challenge_configured` | `warning` | Der Score reichte nicht, es ist aber kein v2-Paar hinterlegt. Der dokumentierte Fail-open-Fall. Ohne v2-Schlüssel ist das der Normalfall jedes Grenzbereichs, deshalb keine höhere Stufe |
+| `missing_token_passed_without_challenge_configured` | `error` | `on_missing_token: challenge` verlangt die Checkbox, es ist aber keine hinterlegt. Die Einstellung bewirkt damit das Gegenteil des Gewollten: Jede Einsendung ohne Token geht durch. Das ist ein Widerspruch in der Konfiguration, kein Betriebszustand |
+
+`secret_rejected` steht ebenfalls auf `error`, kommt aber selten vor: Google meldet ein falsches Secret in aller Regel nicht als solches. Ein vertauschtes Secret erkennt man stattdessen daran, dass ausnahmslos jede Einsendung als `token_invalid` erscheint.
 
 ## Schlüssel prüfen
 
@@ -286,6 +407,18 @@ jeden im Backend gepflegten Webspace, je mit Aktivstand, Vollständigkeit beider
 Schlüsselpaare und dem geltenden Schwellwert. Dazu prüft er, ob der
 `siteverify`-Endpunkt überhaupt antwortet. Ein halb gepflegtes Paar, also ein
 Site-Key ohne Secret, lässt den Befehl fehlschlagen.
+
+Ebenso fehl schlägt er, wenn `on_missing_token: challenge` gesetzt ist und
+**nirgends** ein v2-Schlüsselpaar hinterlegt ist. Die Einstellung verlangt dann
+eine Checkbox, die es nicht gibt, und bewirkt das Gegenteil des Gewollten. Hat
+ein Teil der Quellen ein v2-Paar und ein anderer nicht, bleibt es bei einer
+Warnung mit Angabe der betroffenen Quellen.
+
+Dieselbe Prüfung läuft schon beim Bauen des Containers und schreibt dort eine
+Zeile ins Compiler-Log. Sie greift allerdings nur, wenn die Schlüssel direkt in
+der Konfigurationsdatei stehen: Kommen sie aus Umgebungsvariablen, sieht der
+Container nur den Platzhalter, und der ist nie leer. Verlässlich ist deshalb
+dieser Befehl, der die aufgelösten Werte und die Datenbank sieht.
 
 **Was der Befehl nicht kann: ein Secret bestätigen.** Ohne echtes Token aus dem
 Browser antwortet Google immer mit `invalid-input-response`, gleich ob das
@@ -311,7 +444,7 @@ Der Prüfkern ist reines Symfony und funktioniert in jedem Symfony-Formular. Sul
 
 Getrennte Bundle-Versionen für Sulu 2.6 und Sulu 3 braucht es nicht. Die Admin-API ist in beiden Versionen dieselbe; der einzige Unterschied, der Namensraum von `PageAdmin`, wird umgangen, indem der Reiter am Namen des Views hängt statt an der Klasse.
 
-Eine Anbindung an `sulu/form-bundle` ist bewusst nicht gebaut. Wird sie in einem Projekt gebraucht, kommt sie dazu.
+Dasselbe gilt für `sulu/form-bundle`: Die Schnittstelle der Feldarten ist in 2.x und 3.x identisch, die mitgelieferte Feldart läuft in beiden.
 
 Formulare, die per JavaScript nachgeladen werden, meldet man dem Skript mit:
 
@@ -326,6 +459,7 @@ document.dispatchEvent(new CustomEvent('sulu-recaptcha:refresh'));
 | PHP | 8.2, 8.3, 8.4 |
 | Symfony | 5.4, 6.4, 7.x |
 | Sulu | 2.6, 3.0 |
+| `sulu/form-bundle` | 2.x und 3.x, optional. Ist es da, kommt die Feldart `recaptcha` mit |
 | reCAPTCHA | v3 und v2 (Checkbox). Kein Enterprise |
 
 ## Sicherheit

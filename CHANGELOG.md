@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.2.0 – 13.12.2026
+
+Diese Fassung behebt eine stille Fehlfunktion: **Das Captcha konnte vollständig
+wirkungslos sein, obwohl es eingerichtet, aktiv und im Formular sichtbar
+ausgeliefert war.** Auf www.sn-plus.de war es das von September bis Dezember
+2026. Rund dreißig Spam-Einsendungen liefen über das Widerrufsformular durch,
+jede davon wurde als Ticket im Kundenportal angelegt. Es gab keine Meldung,
+keinen Fehler und keinen Protokolleintrag.
+
+**Die Ursache.** `RecaptchaType` hängte seine Validator-Einschränkung über einen
+Vorgabewert für die Option `constraints` an. Ein Vorgabewert greift nur, wenn der
+Schlüssel fehlt. `DynamicFormType` aus `sulu/form-bundle` setzt aber für jedes
+Feld `$options['constraints'] = []`, und ein Projektadapter, der dieses Array
+unverändert weiterreichte, löschte damit die Einschränkung. Der Validator wurde
+nie aufgerufen.
+
+**Die Härtung.** Die Einschränkung hängt jetzt über einen Normalizer am Feld. Der
+läuft immer, gleich was übergeben wurde, und erhält dabei fremde Einschränkungen
+wie ein `NotBlank` aus einem Pflichtfeld. Wer die Einschränkung selbst mitgibt,
+bekommt sie nicht doppelt. Ein Adapter kann `constraints` seitdem unangetastet
+lassen.
+
+Dazu kommt, was den Fall drei Monate lang unsichtbar hielt:
+
+- **Der stille Durchlass bei `on_missing_token: challenge` ohne v2-Schlüssel**
+  steht nicht mehr auf `info`, sondern als eigener Ausgang
+  `missing_token_passed_without_challenge_configured` auf `error`. Eine
+  Standardkonfiguration in `prod` puffert mit `fingers_crossed` und liefert erst
+  ab `error` aus, vorher verschwand die Zeile also spurlos. Der Schalter verlangt
+  dann eine Checkbox, die es nicht gibt, und bewirkt das Gegenteil des Gewollten.
+- **Derselbe Widerspruch fällt schon beim Bauen des Containers auf.** Ein neuer
+  Compiler-Pass schreibt eine Zeile ins Compiler-Log. Kein Abbruch: Die Schlüssel
+  können auch je Webspace aus der Datenbank kommen.
+- **`sulu:recaptcha:check` meldet ihn ebenfalls**, und zwar vollständig, weil der
+  Befehl die aufgelösten Werte und die Datenbank sieht. Ist nirgends ein v2-Paar
+  hinterlegt, endet er mit einem Fehlercode.
+- **Ein Handler für den Kanal `sulu_recaptcha` auf `info` ist jetzt ein
+  dokumentierter Pflichtschritt der Installation**, mit Beispielblock für
+  `monolog.yaml`. Ohne ihn merkt niemand, wenn nicht geprüft wird.
+
+**Die Anbindung an `sulu/form-bundle` liegt jetzt im Bundle.** Bis 1.1.2 sagte
+die README, sie sei bewusst nicht gebaut. Daraufhin schrieben neun Projekte neun
+Adapter, von denen einer die Einschränkung verlor. Ist `sulu/form-bundle`
+installiert und `excelwebzone/recaptcha-bundle` nicht, registriert das Bundle die
+Feldart `recaptcha` selbst. Die Action ist der Schlüssel des Feldes. Ein Projekt,
+das sie anders bestimmen will, überschreibt den Dienst
+`sulu_form.dynamic.type_recaptcha` und erbt dabei die Anbindung ans
+Backend-Formular.
+
+Bestehende Projektadapter laufen unverändert weiter: Ihre Dienstdefinition
+überschreibt die des Bundles, und `constraints` selbst anzuhängen schadet nicht,
+weil der Normalizer nicht doppelt anhängt.
+
 ## 1.1.2 – 15.08.2026
 
 Erste Fassung, die im Browser wirklich gelaufen ist. Dabei kam heraus:

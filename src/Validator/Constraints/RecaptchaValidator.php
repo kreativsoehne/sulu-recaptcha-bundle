@@ -142,7 +142,20 @@ final class RecaptchaValidator extends ConstraintValidator
      */
     private function handleMissingToken(RecaptchaConfiguration $config, string $action, Recaptcha $constraint): void
     {
-        if (MissingTokenBehaviour::Challenge === $config->getOnMissingToken() && $config->hasChallenge()) {
+        if (MissingTokenBehaviour::Challenge === $config->getOnMissingToken()) {
+            // Verlangt wird die Checkbox, nur gibt es keine: ohne v2-Paar hat der
+            // Schalter keine Wirkung und jede Einsendung ohne Token geht durch.
+            //
+            // Das ist keine Routine, sondern ein Widerspruch in der Einstellung,
+            // und zwar einer, der genau das Gegenteil des Gewollten bewirkt.
+            // Deshalb "error": eine Standardkonfiguration in prod puffert mit
+            // fingers_crossed bis zur Stufe error, erst dort wird es sichtbar.
+            if (!$config->hasChallenge()) {
+                $this->log('missing_token_passed_without_challenge_configured', $action, [], 'error');
+
+                return;
+            }
+
             $this->log('missing_token_challenge', $action, []);
 
             $this->context->buildViolation($constraint->challengeMessage)

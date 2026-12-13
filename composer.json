@@ -47,13 +47,15 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpunit/phpunit": "^10.5 || ^11.0",
         "rector/rector": "^2.0",
+        "sulu/form-bundle": "^2.5 || ^3.0",
         "symfony/asset": "^5.4 || ^6.4 || ^7.0",
         "symfony/http-client-contracts": "^2.5 || ^3.0",
         "symfony/property-access": "^5.4 || ^6.4 || ^7.0",
         "symfony/translation": "^5.4 || ^6.4 || ^7.0"
     },
     "suggest": {
-        "symfony/asset": "Builds the URL of the bundled loader script through the asset packages of the project."
+        "symfony/asset": "Builds the URL of the bundled loader script through the asset packages of the project.",
+        "sulu/form-bundle": "Ist es installiert, bringt das Bundle die Feldart \"recaptcha\" für die dynamischen Formulare mit."
     },
     "autoload": {
         "psr-4": {

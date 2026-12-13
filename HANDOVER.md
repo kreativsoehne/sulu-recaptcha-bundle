@@ -101,8 +101,8 @@ entschieden.** Das Ladeverhalten ist deshalb konfigurierbar, mindestens:
   Symfony und funktioniert in jedem Symfony-Formular — genau so wird SN+ es
   einsetzen. „Sulu" im Namen heißt konkret: getestet und dokumentiert für den
   Website-Kontext von Sulu 2.6 und 3, mehr Sulu-Spezifisches gibt es zunächst
-  nicht. Eine Anbindung an das Sulu-Formular-Bundle ist offene Entscheidung 2;
-  nichts davon auf Vorrat bauen.
+  nicht. Eine Anbindung an das Sulu-Formular-Bundle war offene Entscheidung 2;
+  sie liegt seit 1.2.0 im Bundle.
 - Verifikation gegen `https://www.google.com/recaptcha/api/siteverify` über den
   Symfony HttpClient, mit hartem Timeout und Fehlerbehandlung nach Punkt 5.
 - **Schlüssel:** v3 und v2 sind bei Google getrennte Site-Registrierungen, das
@@ -156,9 +156,12 @@ entschieden.** Das Ladeverhalten ist deshalb konfigurierbar, mindestens:
 
 1. Endgültiger Paketname (Vorschlag oben) und ob das Bundle öffentlich auf
    Packagist erscheint oder privat bleibt.
-2. Ob eine Integration in das Sulu-Formular-Bundle (`sulu/form-bundle`) gebraucht
-   wird. Hängt davon ab, ob Kundenprojekte damit arbeiten; SN+ tut es nicht.
-   Vor dem Bau nachfragen, nicht auf Vorrat bauen.
+2. ~~Ob eine Integration in das Sulu-Formular-Bundle (`sulu/form-bundle`) gebraucht
+   wird.~~ Entschieden mit 1.2.0 am 13.12.2026: Sie wird gebraucht und liegt jetzt
+   im Bundle. Neun Projekte arbeiten mit beidem zusammen, SN+ inzwischen auch, und
+   die neun selbst geschriebenen Adapter waren der Weg, auf dem ein Captcha drei
+   Monate lang wirkungslos lief. Siehe CHANGELOG und den Abschnitt „Dynamische
+   Formulare aus `sulu/form-bundle`" im README.
 
 ## Quellen
 

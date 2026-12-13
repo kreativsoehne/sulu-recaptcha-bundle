@@ -102,7 +102,8 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         $loader->load('services.yaml');
 
         // The backend part only makes sense where Sulu and Doctrine are present.
-        // A plain Symfony application gets the rest and works.
+        // A plain Symfony application gets the rest and works. Dasselbe gilt für
+        // die Feldart weiter unten: Sie braucht sulu/form-bundle.
         //
         // Asked over "kernel.bundles" and not with hasExtension(): while load()
         // runs, the container is a wrapper that knows only this extension, so
@@ -112,6 +113,24 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         if (\is_array($bundles) && \array_key_exists('SuluAdminBundle', $bundles) && \array_key_exists('DoctrineBundle', $bundles)) {
             $loader->load('services_admin.yaml');
         }
+
+        if (\is_array($bundles) && \array_key_exists('SuluFormBundle', $bundles) && !$this->hasLegacyRecaptchaField()) {
+            $loader->load('services_form.yaml');
+        }
+    }
+
+    /**
+     * Ob das abgekündigte excelwebzone/recaptcha-bundle installiert ist.
+     *
+     * Nur dann registriert sulu/form-bundle seine eigene Feldart unter dem
+     * Aliasnamen "recaptcha". Wir lassen ihm in dem Fall den Vortritt, statt zwei
+     * Dienste um denselben Aliasnamen streiten zu lassen. Wer trotzdem diese
+     * Feldart will, deinstalliert das Paket oder überschreibt den Dienst
+     * "sulu_form.dynamic.type_recaptcha" im Projekt.
+     */
+    private function hasLegacyRecaptchaField(): bool
+    {
+        return \class_exists('EWZ\\Bundle\\RecaptchaBundle\\Form\\Type\\EWZRecaptchaType');
     }
 
     public function getAlias(): string

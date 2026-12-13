@@ -13,8 +13,16 @@ declare(strict_types=1);
 
 namespace KreativSoehne\SuluRecaptchaBundle;
 
+use KreativSoehne\SuluRecaptchaBundle\DependencyInjection\Compiler\ConfigurationWarningPass;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Bundle\Bundle;
 
 final class SuluRecaptchaBundle extends Bundle
 {
+    public function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+
+        $container->addCompilerPass(new ConfigurationWarningPass());
+    }
 }

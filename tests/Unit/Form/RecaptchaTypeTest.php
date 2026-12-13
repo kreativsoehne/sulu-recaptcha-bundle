@@ -16,14 +16,19 @@ namespace KreativSoehne\SuluRecaptchaBundle\Tests\Unit\Form;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
 use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
+use KreativSoehne\SuluRecaptchaBundle\Tests\Double\InertValidatorFactory;
 use KreativSoehne\SuluRecaptchaBundle\Validator\Constraints\Recaptcha;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\Forms;
 use Symfony\Component\Form\PreloadedExtension;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\Validation;
 
 final class RecaptchaTypeTest extends TestCase
 {
@@ -58,6 +63,54 @@ final class RecaptchaTypeTest extends TestCase
 
         $this->assertSame(Recaptcha::DEFAULT_ACTION, $constraint->action);
         $this->assertNull($constraint->threshold);
+    }
+
+    /**
+     * Der Fall, der auf www.sn-plus.de drei Monate lang jede Einsendung
+     * durchliess: DynamicFormType aus sulu/form-bundle setzt fuer jedes Feld
+     * "constraints" auf ein leeres Array. Als Vorgabewert verdraengte dieses
+     * Array die Einschraenkung, der Validator lief nie.
+     */
+    public function testAnEmptyArrayDoesNotRemoveTheConstraint(): void
+    {
+        $constraint = $this->constraintOf($this->form(options: ['constraints' => [], 'action' => 'widerruf']));
+
+        $this->assertSame('widerruf', $constraint->action);
+    }
+
+    public function testForeignConstraintsSurvive(): void
+    {
+        $constraints = $this->constraintsOf($this->form(options: ['constraints' => [new NotBlank()]]));
+
+        $this->assertCount(2, $constraints);
+        $this->assertInstanceOf(NotBlank::class, $constraints[0]);
+    }
+
+    public function testASingleForeignConstraintSurvives(): void
+    {
+        $constraints = $this->constraintsOf($this->form(options: ['constraints' => new NotBlank()]));
+
+        $this->assertCount(2, $constraints);
+        $this->assertInstanceOf(NotBlank::class, $constraints[0]);
+    }
+
+    /**
+     * Ein Adapter, der die Einschraenkung selbst anhaengt, soll sie nicht doppelt
+     * bekommen: zwei Pruefungen waeren zwei Anfragen an Google mit demselben Token,
+     * und die zweite wuerde als verbraucht abgelehnt.
+     */
+    public function testAnAlreadyAttachedConstraintIsNotDuplicated(): void
+    {
+        $constraints = $this->constraintsOf($this->form(options: [
+            'constraints' => [new Recaptcha(action: 'eigene')],
+            'action' => 'andere',
+        ]));
+
+        $this->assertCount(1, $constraints);
+        $this->assertSame('eigene', $this->constraintOf($this->form(options: [
+            'constraints' => [new Recaptcha(action: 'eigene')],
+            'action' => 'andere',
+        ]))->action);
     }
 
     public function testTheViewCarriesWhatTheScriptNeeds(): void
@@ -120,6 +173,14 @@ final class RecaptchaTypeTest extends TestCase
     private function form(?RecaptchaConfiguration $config = null, array $options = []): FormInterface
     {
         $factory = Forms::createFormFactoryBuilder()
+            // Die Validator-Erweiterung definiert "constraints" am Elterntyp mit
+            // eigenen erlaubten Typen und eigenem Normalizer. Ohne sie wuerde der
+            // Test eine Kette pruefen, die es in keiner Anwendung gibt.
+            ->addExtension(new ValidatorExtension(
+                Validation::createValidatorBuilder()
+                    ->setConstraintValidatorFactory(new InertValidatorFactory())
+                    ->getValidator(),
+            ))
             ->addExtension(new PreloadedExtension([new RecaptchaType(new StaticConfigurationProvider($config ?? $this->configuration()))], []))
             ->getFormFactory();
 
@@ -128,12 +189,26 @@ final class RecaptchaTypeTest extends TestCase
 
     private function constraintOf(FormInterface $form): Recaptcha
     {
+        foreach ($this->constraintsOf($form) as $constraint) {
+            if ($constraint instanceof Recaptcha) {
+                return $constraint;
+            }
+        }
+
+        $this->fail('Das Feld traegt keine Recaptcha-Einschraenkung.');
+    }
+
+    /**
+     * @return Constraint[]
+     */
+    private function constraintsOf(FormInterface $form): array
+    {
         $constraints = $form->getConfig()->getOption('constraints');
 
         $this->assertIsArray($constraints);
-        $this->assertInstanceOf(Recaptcha::class, $constraints[0]);
+        $this->assertContainsOnlyInstancesOf(Constraint::class, $constraints);
 
-        return $constraints[0];
+        return \array_values($constraints);
     }
 
     private function addViolation(FormInterface $form, string $code): void

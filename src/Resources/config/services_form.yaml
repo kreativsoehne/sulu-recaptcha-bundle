@@ -1,0 +1,17 @@
+# Die Feldart "recaptcha" für die dynamischen Formulare aus sulu/form-bundle.
+#
+# Bewusst unter der Dienstkennung des Formularbundles: Ein Projekt, das eine
+# eigene Feldart braucht, überschreibt damit diesen Dienst in config/services.yaml,
+# und es gibt weiterhin genau einen.
+#
+# Die Priorität sorgt für den Fall vor, in dem ein Projekt seine Feldart unter
+# einer anderen Kennung registriert. Das Formularbundle sammelt die Feldarten mit
+# tagged_iterator über das Merkmal "alias" ein, und bei zwei gleichen Aliasnamen
+# gewinnt der zuletzt eingesammelte. Eingesammelt wird nach Priorität absteigend,
+# eine hohe Priorität landet also vorn und wird vom Projektdienst überschrieben.
+# Klingt verdreht, ist aber genau das Gewollte: Das Projekt hat das letzte Wort.
+services:
+    sulu_form.dynamic.type_recaptcha:
+        class: KreativSoehne\SuluRecaptchaBundle\Dynamic\RecaptchaFieldType
+        tags:
+            - { name: sulu_form.dynamic.type, alias: recaptcha, priority: 256 }
