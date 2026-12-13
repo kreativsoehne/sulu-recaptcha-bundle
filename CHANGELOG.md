@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.1 – 13.12.2026
+
+Für die Nutzung des Pakets ändert sich nichts. Die Fassung sorgt allein dafür,
+dass ein Tag auf einem Stand mit grüner CI sitzt; bei 1.2.0 war sie rot.
+
+- Das Logger-Double in `tests/` trug getypte Parameter. `psr/log` 1.x schreibt
+  die Signatur ungetypt vor, und das Bundle lässt 1.x bis 3.x zu — im Lauf mit
+  den niedrigsten Abhängigkeiten war die Klasse damit nicht ladbar. `tests/`
+  liegt unter `export-ignore` und steckt in keinem Dist-Paket.
+- Rector 2.9 verlangt in `SuluRecaptchaExtension` die Schreibweise
+  `__DIR__ . '/../…'` statt `dirname(__DIR__) . '/…'`. Beide lösen auf denselben
+  Pfad auf, der Befund bestand schon vorher und blieb nur unbemerkt, weil der
+  lokale Rector-Zwischenspeicher die Datei übersprungen hatte.
+
 ## 1.2.0 – 13.12.2026
 
 Diese Fassung behebt eine stille Fehlfunktion: **Das Captcha konnte vollständig
