@@ -28,9 +28,15 @@ final class RecordingLogger extends AbstractLogger
     public array $records = [];
 
     /**
+     * Die Signatur bleibt ungetypt: psr/log 1.x schreibt sie so vor, und das
+     * Bundle lässt 1.x bis 3.x zu. Eine engere Angabe hier macht die Klasse in
+     * der niedrigsten erlaubten Fassung unladbar.
+     *
+     * @param mixed $level
+     * @param string|\Stringable $message
      * @param array<array-key, mixed> $context
      */
-    public function log(mixed $level, string|\Stringable $message, array $context = []): void
+    public function log($level, $message, array $context = []): void
     {
         $outcome = $context['outcome'] ?? null;
 

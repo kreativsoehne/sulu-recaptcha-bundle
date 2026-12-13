@@ -47,7 +47,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
                         'SuluRecaptchaBundle' => [
                             'is_bundle' => false,
                             'type' => 'attribute',
-                            'dir' => \dirname(__DIR__) . '/Entity',
+                            'dir' => __DIR__ . '/../Entity',
                             'prefix' => 'KreativSoehne\\SuluRecaptchaBundle\\Entity',
                             'alias' => 'SuluRecaptcha',
                         ],
@@ -59,10 +59,10 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         if ($container->hasExtension('sulu_admin')) {
             $container->prependExtensionConfig('sulu_admin', [
                 'forms' => [
-                    'directories' => [\dirname(__DIR__) . '/Resources/config/forms'],
+                    'directories' => [__DIR__ . '/../Resources/config/forms'],
                 ],
                 'lists' => [
-                    'directories' => [\dirname(__DIR__) . '/Resources/config/lists'],
+                    'directories' => [__DIR__ . '/../Resources/config/lists'],
                 ],
                 'resources' => [
                     RecaptchaAdmin::RESOURCE_KEY => [
@@ -98,7 +98,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         $container->setParameter('sulu_recaptcha.verify_url', $config['verify_url']);
         $container->setParameter('sulu_recaptcha.timeout', $config['timeout']);
 
-        $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__) . '/Resources/config'));
+        $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.yaml');
 
         // The backend part only makes sense where Sulu and Doctrine are present.
