@@ -135,6 +135,7 @@ Alle Optionen:
 | `v2.site_key` / `v2.secret` | `''` | Schlüsselpaar der v2-Registrierung. Fehlt es, gibt es keinen Rückfall |
 | `default_threshold` | `0.5` | Score, ab dem eine Einsendung ohne Checkbox durchgeht |
 | `thresholds` | `[]` | Schwellwert je Action, überschreibt den Standard |
+| `form_action` | `field_key` | Action der Feldart `recaptcha` in den dynamischen Formularen: `field_key`, `form_id` oder `form_title`, siehe „Dynamische Formulare“ |
 | `loading` | `on_interaction` | `on_interaction` oder `on_consent`, siehe „Rechtlicher Rahmen" |
 | `consent_event` | `sulu-recaptcha:consent` | Name des DOM-Ereignisses, das die Einwilligung meldet |
 | `on_missing_token` | `pass` | `pass` lässt Einsendungen ohne Token durch, `challenge` verlangt die Checkbox |
@@ -212,9 +213,30 @@ für die dynamischen Formulare gleich mit. Sie wird automatisch registriert und
 braucht im Projekt keine Zeile Code.
 
 Die Feldart heißt im Backend wie bisher „reCAPTCHA" und steht in der Gruppe
-„Spezial". Die Action, die an Google gemeldet wird, ist der Schlüssel des Feldes
-im Formular. Damit lässt sich der Schwellwert je Formular über `thresholds`
-einstellen, ohne etwas umzubenennen.
+„Spezial". Welche Action sie an Google meldet, legt `form_action` fest. Die
+Action ist zugleich der Schlüssel in `thresholds`.
+
+| `form_action` | Action | Wofür |
+| --- | --- | --- |
+| `field_key` (Standard) | Schlüssel des Feldes, etwa `recaptcha` | Bleibt stehen, wenn die Redaktion das Formular umbenennt |
+| `form_id` | `form_` und die ID des Formulars, etwa `form_3` | Eine Action je Formular, unabhängig vom Titel |
+| `form_title` | Titel des Formulars als Slug, etwa `kontakt` | Lesbar in Log und Konfiguration; ändert sich mit dem Titel |
+
+```yaml
+sulu_recaptcha:
+    form_action: form_title
+    thresholds:
+        kontakt: 0.5
+        bewerbung: 0.3
+```
+
+Bei `form_id` gilt für ein noch nicht gespeichertes Formular die Action `form`,
+bei `form_title` ebenso, wenn kein Titel da ist oder nichts Brauchbares übrig
+bleibt. Fehlt der Titel in der Sprache der Seite, gilt der der Standardsprache
+des Formulars. `form_id` und `form_title` bilden die zwei Adapter nach, die
+Projekte bis 1.2 selbst geschrieben haben. Wer einen davon hat, löscht ihn samt
+Eintrag in `config/services.yaml` und setzt `form_action` passend; das
+Verhalten bleibt gleich.
 
 Zwei Bedingungen, beide prüft das Bundle selbst:
 
@@ -253,9 +275,9 @@ bekommt sie nicht doppelt.
 
 ### Eine eigene Feldart
 
-Gebraucht wird sie etwa, wenn die Action aus dem Titel des Formulars statt aus
-dem Feldschlüssel kommen soll. Der Dienst wird unter derselben Kennung
-überschrieben, dann gibt es weiter genau einen:
+Reichen die drei Varianten von `form_action` nicht, erbt das Projekt von der
+Feldart des Bundles und überschreibt nur `action()`. Der Dienst wird unter
+derselben Kennung überschrieben, dann gibt es weiter genau einen:
 
 ```yaml
 # config/services.yaml
@@ -270,29 +292,20 @@ services:
 namespace App\Form\Type;
 
 use KreativSoehne\SuluRecaptchaBundle\Dynamic\RecaptchaFieldType;
-use KreativSoehne\SuluRecaptchaBundle\Form\Type\RecaptchaType;
 use Sulu\Bundle\FormBundle\Entity\FormField;
-use Symfony\Component\Form\FormBuilderInterface;
 
 final class CustomRecaptchaType extends RecaptchaFieldType
 {
-    public function build(FormBuilderInterface $builder, FormField $field, string $locale, array $options): void
+    protected function action(FormField $field, string $locale): string
     {
-        $options['mapped'] = false;
-        // Ohne das setzt das Formularbundle den Titel als Label, und die Seite
-        // zeigt eine Zeile über einem leeren Feld.
-        $options['label'] = false;
-        $options['action'] = $this->eigeneAction($field, $locale);
-
-        // "constraints" bleibt stehen. RecaptchaType hängt seine Einschränkung an,
-        // was immer drinsteht.
-        $builder->add($field->getKey(), RecaptchaType::class, $options);
+        return 'kontakt_' . $locale;
     }
 }
 ```
 
-Geerbt wird dabei die Anbindung an das Backend-Formular der Feldart, also der
-Pfad zur XML-Datei des Formularbundles. Den muss niemand im Projekt kennen.
+Geerbt werden dabei `mapped` und `label`, die Einschränkung und die Anbindung an
+das Backend-Formular der Feldart, also der Pfad zur XML-Datei des
+Formularbundles. Den muss niemand im Projekt kennen.
 
 ## Was wann passiert
 

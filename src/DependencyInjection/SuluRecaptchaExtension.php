@@ -81,7 +81,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
      */
     public function load(array $configs, ContainerBuilder $container): void
     {
-        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, loading: string, consent_event: string, on_missing_token: string, badge: string, verify_url: string, timeout: float} $config */
+        /** @var array{enabled: bool, v3: array{site_key: string, secret: string}, v2: array{site_key: string, secret: string}, default_threshold: float, thresholds: array<string, float>, form_action: string, loading: string, consent_event: string, on_missing_token: string, badge: string, verify_url: string, timeout: float} $config */
         $config = $this->processConfiguration(new Configuration(), $configs);
 
         $container->setParameter('sulu_recaptcha.enabled', $config['enabled']);
@@ -91,6 +91,7 @@ final class SuluRecaptchaExtension extends Extension implements PrependExtension
         $container->setParameter('sulu_recaptcha.v2_secret', $config['v2']['secret']);
         $container->setParameter('sulu_recaptcha.default_threshold', $config['default_threshold']);
         $container->setParameter('sulu_recaptcha.thresholds', $config['thresholds']);
+        $container->setParameter('sulu_recaptcha.form_action', $config['form_action']);
         $container->setParameter('sulu_recaptcha.loading', $config['loading']);
         $container->setParameter('sulu_recaptcha.consent_event', $config['consent_event']);
         $container->setParameter('sulu_recaptcha.on_missing_token', $config['on_missing_token']);

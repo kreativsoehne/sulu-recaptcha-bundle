@@ -18,6 +18,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use FOS\RestBundle\View\ViewHandlerInterface;
 use KreativSoehne\SuluRecaptchaBundle\Admin\RecaptchaAdmin;
 use KreativSoehne\SuluRecaptchaBundle\Command\CheckCommand;
+use KreativSoehne\SuluRecaptchaBundle\Config\FormActionSource;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfiguration;
 use KreativSoehne\SuluRecaptchaBundle\Config\RecaptchaConfigurationProviderInterface;
 use KreativSoehne\SuluRecaptchaBundle\Config\StaticConfigurationProvider;
@@ -41,6 +42,7 @@ use Sulu\Bundle\AdminBundle\SuluAdminBundle;
 use Sulu\Bundle\FormBundle\SuluFormBundle;
 use Sulu\Component\Security\Authorization\SecurityCheckerInterface;
 use Sulu\Component\Webspace\Manager\WebspaceManagerInterface;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -144,6 +146,24 @@ final class ContainerTest extends TestCase
             [['alias' => 'recaptcha', 'priority' => 256]],
             $container->getDefinition('sulu_form.dynamic.type_recaptcha')->getTag('sulu_form.dynamic.type'),
         );
+    }
+
+    /**
+     * "form_action" aus der Konfiguration kommt an der Feldart an. Ohne Angabe
+     * bleibt es beim Feldschlüssel wie bis 1.2.
+     */
+    public function testTheActionSourceOfTheFieldTypeComesFromTheConfiguration(): void
+    {
+        $this->assertSame(FormActionSource::FieldKey, $this->actionSourceOf($this->compile(withForms: true)));
+        $this->assertSame(FormActionSource::FormId, $this->actionSourceOf($this->compile([['form_action' => 'form_id']], withForms: true)));
+        $this->assertSame(FormActionSource::FormTitle, $this->actionSourceOf($this->compile([['form_action' => 'form_title']], withForms: true)));
+    }
+
+    public function testAnUnknownActionSourceIsRejected(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->compile([['form_action' => 'form_name']], withForms: true);
     }
 
     public function testWithoutTheFormBundleThereIsNoFieldType(): void
@@ -268,6 +288,16 @@ final class ContainerTest extends TestCase
         $section = \is_array($section) ? $section : [];
 
         return $section;
+    }
+
+    private function actionSourceOf(ContainerBuilder $container): FormActionSource
+    {
+        $fieldType = $container->get('sulu_form.dynamic.type_recaptcha');
+        $this->assertInstanceOf(RecaptchaFieldType::class, $fieldType);
+        $source = (new \ReflectionProperty(RecaptchaFieldType::class, 'actionSource'))->getValue($fieldType);
+        $this->assertInstanceOf(FormActionSource::class, $source);
+
+        return $source;
     }
 
     /**
