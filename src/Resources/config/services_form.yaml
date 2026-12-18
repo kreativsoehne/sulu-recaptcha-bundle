@@ -13,5 +13,7 @@
 services:
     sulu_form.dynamic.type_recaptcha:
         class: KreativSoehne\SuluRecaptchaBundle\Dynamic\RecaptchaFieldType
+        arguments:
+            $actionSource: '%sulu_recaptcha.form_action%'
         tags:
             - { name: sulu_form.dynamic.type, alias: recaptcha, priority: 256 }

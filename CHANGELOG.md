@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 – 18.12.2026
+
+Neue Option `form_action`: Woher die Feldart `recaptcha` der dynamischen
+Formulare ihre Action nimmt.
+
+- `field_key` (Standard): der Schlüssel des Feldes, wie bisher.
+- `form_id`: `form_<ID>` je Formular.
+- `form_title`: der Titel des Formulars in der Sprache der Seite als Slug.
+
+`form_id` und `form_title` bilden die beiden Adapter nach, die Projekte bis 1.2
+selbst geschrieben haben. Diese Adapter können jetzt ohne Änderung im Verhalten
+wegfallen: Klasse und Eintrag in `config/services.yaml` löschen, `form_action`
+setzen. Wer die Action noch anders bestimmt, überschreibt seit dieser Fassung
+nur `RecaptchaFieldType::action()` statt `build()`.
+
+Ohne die Option ändert sich nichts.
+
 ## 1.2.1 – 13.12.2026
 
 Für die Nutzung des Pakets ändert sich nichts. Die Fassung sorgt allein dafür,

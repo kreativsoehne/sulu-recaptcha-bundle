@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace KreativSoehne\SuluRecaptchaBundle\DependencyInjection;
 
 use KreativSoehne\SuluRecaptchaBundle\Config\BadgeVisibility;
+use KreativSoehne\SuluRecaptchaBundle\Config\FormActionSource;
 use KreativSoehne\SuluRecaptchaBundle\Config\LoadingMode;
 use KreativSoehne\SuluRecaptchaBundle\Config\MissingTokenBehaviour;
 use KreativSoehne\SuluRecaptchaBundle\Verification\RecaptchaVerifier;
@@ -50,6 +51,11 @@ final class Configuration implements ConfigurationInterface
                         ->max(1.0)
                     ->end()
                     ->info('Threshold per action, e.g. "contact: 0.5". Overrides the default.')
+                ->end()
+                ->enumNode('form_action')
+                    ->values(\array_column(FormActionSource::cases(), 'value'))
+                    ->defaultValue(FormActionSource::DEFAULT_VALUE)
+                    ->info('Action of the "recaptcha" field in the dynamic forms of sulu/form-bundle: "field_key" the key of the field, "form_id" "form_<id>", "form_title" the title of the form as a slug.')
                 ->end()
                 ->enumNode('loading')
                     ->values(\array_column(LoadingMode::cases(), 'value'))
